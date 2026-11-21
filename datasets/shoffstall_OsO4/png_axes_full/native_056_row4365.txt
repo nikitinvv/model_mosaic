@@ -1,0 +1,1 @@
+columns: overlap-1=432.5, overlap=433.0, overlap+1=434.0, entropy=438.5
