@@ -6,6 +6,7 @@
 """
 import argparse
 import os
+import shutil
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -78,16 +79,8 @@ def main():
     NOUT = int(at.get("real_rows", NZ))
     center = float(at.get("axis_column", N / 2))
     slices = list(range(NOUT))
-    if a.fill:                         # slices still zero (rank 0 checks)
-        todo = None
-        if RANK == 0:
-            with open_h5_retry(out_fn) as f:
-                d = f["exchange/data"]
-                todo = [z for z in slices if not np.any(d[z, N // 2, ::97])]
-        todo = COMM.bcast(todo, root=0)
-        log(f"fill: {len(todo)} of {NOUT} slices still empty")
-        slices = todo
-    mine = slices[RANK::SIZE]
+    done = out_fn + ".done"            # one marker per completely written slice
+    PIECE = 64 << 20                   # write piece (bytes)
     log(f"src ({NT}, {NZ}, {N}) theta {theta_deg[0]:.3f}..{theta_deg[-1]:.3f}; centre {center}; "
         f"{NOUT} slices, {SIZE} ranks; filter {a.filter}; out ({NOUT}, {N}, {N}) = "
         f"{NOUT * N * N * 4 / 1e12:.2f} TB -> {out_fn}")
@@ -128,6 +121,37 @@ def main():
                     off[ci.chunk_offset[0]] = ci.byte_offset
         ino = os.stat(out_fn).st_ino
     off, ino = COMM.bcast((off, ino), root=0)
+    if a.fill:                         # redo the slices without a marker
+        todo = None
+        if RANK == 0 and os.path.isdir(done):
+            have = {int(x) for x in os.listdir(done)}
+            todo = [z for z in slices if z not in have]
+        todo = COMM.bcast(todo, root=0)
+        if todo is None:               # rec.h5 from before the markers: sample every write piece
+            fdc, bad, ok = os.open(out_fn, os.O_RDONLY), [], []
+            for z in slices[RANK::SIZE]:
+                full = True
+                for p0 in range(0, N * N * 4, PIECE):
+                    r = min((p0 + min(PIECE, N * N * 4 - p0) // 2) // (N * 4), N - 1)
+                    v = np.frombuffer(os.pread(fdc, 64, int(off[z]) + (r * N + N // 2 - 8) * 4), np.float32)
+                    if not v.any():
+                        full = False
+                        break
+                (ok if full else bad).append(z)
+            os.close(fdc)
+            ok, bad = COMM.allgather(ok), COMM.allgather(bad)
+            todo = sorted(z for b in bad for z in b)
+            if RANK == 0:
+                os.makedirs(done, exist_ok=True)
+                for z in (z for o in ok for z in o):
+                    open(f"{done}/{z}", "w").close()
+        log(f"fill: {len(todo)} of {NOUT} slices to (re)do")
+        slices = todo
+    elif RANK == 0:
+        shutil.rmtree(done, ignore_errors=True)
+        os.makedirs(done)
+    COMM.Barrier()
+    mine = slices[RANK::SIZE]
     for i in range(60):                # the new file may not be visible on this node yet
         try:
             fo = os.open(out_fn, os.O_WRONLY)
@@ -205,7 +229,7 @@ def main():
 
     def write(z):
         t = time.time()
-        piece = 64 << 20
+        piece = PIECE
         mv = memoryview(buf[0]).cast("B")
 
         def put(p0):
@@ -222,6 +246,8 @@ def main():
         for (ax, v), fd in ofd.items():
             line = buf[0, v] if ax == "y" else np.ascontiguousarray(buf[0, :, v])
             os.pwrite(fd, line.tobytes(), z * N * 4)
+        os.fsync(fo)
+        open(f"{done}/{z}", "w").close()   # slice complete
         return time.time() - t
 
     t0 = time.time()
