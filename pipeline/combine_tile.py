@@ -52,6 +52,8 @@ def parse(argv=None):
     p.add_argument("--fw-sigma", type=float, default=1.0)
     p.add_argument("--fw-level", type=int, default=7, help="ring removal levels; 0 = off")
     p.add_argument("--io-threads", type=int, default=16)
+    p.add_argument("--sync-write", action="store_true",
+                   help="write each slab before the next (less memory: no second slab buffer)")
     p.add_argument("--stats", type=int, nargs=3, default=None, metavar=("OVERLAP", "VOVERLAP", "AXIS"),
                    help="store process/band_stats (overlap / axis band means per slab and angle)")
     p.add_argument("--stats-margin", type=int, nargs=2, default=(64, 64), metavar=("ROWS", "COLS"))
@@ -629,13 +631,17 @@ def work(a, plan, rank, size):
                     raise RuntimeError("GPU memory unavailable")
             t_comp += time.time() - t
 
-            if pending is not None:
-                t_write += pending.result()
-            pending = writer.submit(write_slab, out, z0, marker)
+            if a.sync_write:
+                del raw
+                t_write += write_slab(out, z0, marker)
+            else:
+                if pending is not None:
+                    t_write += pending.result()
+                pending = writer.submit(write_slab, out, z0, marker)
             log(f"  [rank {rank}] slab {n_done}/{len(mine)} rows [{z0},{z1}) "
                 f"read={t_read:.0f}s comp={t_comp:.0f}s write={t_write:.0f}s "
                 f"elapsed={time.time() - t_start:.0f}s")
-            del raw, out
+            raw = out = None
         if pending is not None:
             t_write += pending.result()
     finally:
