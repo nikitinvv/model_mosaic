@@ -90,7 +90,7 @@ def main():
                         with open(log, "a") as fh:
                             print(f"preload failed: {e}", file=fh, flush=True)
             if ok:
-                logged(log, combine_tile.work, a, plan, sub.rank, k)
+                logged(log, combine_tile.work, a, plan, sub.rank, k, sub)
             sub.Barrier()
             if lead:
                 if ok and logged(log, combine_tile.finish, a, plan)[0] and os.path.exists(out):

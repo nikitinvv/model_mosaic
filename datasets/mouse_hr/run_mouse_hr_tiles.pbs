@@ -1,0 +1,26 @@
+#!/bin/bash
+#PBS -A 17445
+#PBS -q demand
+#PBS -l select=50:system=polaris
+#PBS -l walltime=01:00:00
+#PBS -l filesystems=home:eagle
+#PBS -l place=scatter
+#PBS -N mouseTiles
+#PBS -j oe
+#
+# mouse_brain_hr_mosaic tiles only, while the scans are still running: builds the levels that are ready
+# (all 3 raw tiles complete and the next scan complete: see ready_levels.sh); nodes/10 levels per job (nodes/12 would give 16 ranks per tile)
+# (48 nodes = 4 levels = 12 tiles, 16 ranks per tile; 50 nodes = 5 levels = 15 tiles, 13 ranks per tile).  Submit again as more scans finish; when all 16 levels have tiles
+# submit run_mouse_hr.pbs.
+
+source /eagle/APS_IRI/vnikitin/mouse_hr/jobs/settings.sh
+TILES_ONLY=1
+TILE_RPR=0
+
+READY=$(bash $JOBS/ready_levels.sh)
+[ -n "$READY" ] || { echo "no level ready (or all made)"; exit 0; }
+[ -n "$NLV" ] || NLV=$(( $(wc -l < $PBS_NODEFILE) / 10 )); [ $NLV -ge 1 ] || NLV=1     # nodes/10 levels: 50 nodes = 5 levels, 13 ranks per tile
+LEVELS=$(echo $READY | tr ' ' '\n' | head -$NLV | tr '\n' ' ')
+echo "levels to build: $LEVELS"
+
+source $CODE/levels_steps.sh

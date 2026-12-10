@@ -43,7 +43,20 @@ def tissue_score(img_b, keep):
     return np.where(keep, loc, 0)
 
 
+def colorbar(fig, v):
+    """vertical colorbar at the right edge for the fixed grey range v"""
+    sm = plt.cm.ScalarMappable(norm=plt.Normalize(*v), cmap="gray")
+    cb = fig.colorbar(sm, cax=fig.add_axes([0.962, 0.1, 0.01, 0.8]))
+    cb.ax.tick_params(labelsize=8)
+    cb.formatter.set_powerlimits((0, 0))
+
+
+VR = None    # fixed grey range (--vrange); None = percentiles per image
+
+
 def levels(img_b, score):
+    if VR:
+        return VR
     m = score > np.percentile(score[score > 0], 60) if (score > 0).any() else np.ones_like(score, bool)
     v = np.percentile(img_b[m], [1, 99.5]) if m.any() else np.percentile(img_b, [1, 99.5])
     return v if v[1] > v[0] else (img_b.min(), img_b.max() + 1e-6)
@@ -79,10 +92,10 @@ def cut_figure(cut, name, where, px, seam, label, out):
     c50 = [x * b for x in pick(band, W50 // b, 3, 2 * W50 // b)]
 
     fig = plt.figure(figsize=(13.333, 7.5))
-    g0 = fig.add_gridspec(1, 1, left=0.05, right=0.995, top=0.93, bottom=0.70)
-    g1 = fig.add_gridspec(1, 5, left=0.05, right=0.995, top=0.62, bottom=0.02, wspace=0.08)
+    g0 = fig.add_gridspec(1, 1, left=0.05, right=0.95, top=0.93, bottom=0.70)
+    g1 = fig.add_gridspec(1, 5, left=0.05, right=0.95, top=0.62, bottom=0.02, wspace=0.08)
     ax = fig.add_subplot(g0[0, 0])
-    ax.imshow(cb, cmap="gray", vmin=v[0], vmax=v[1], extent=(0, N, Z, 0), aspect="auto")
+    ax.imshow(cb, cmap="gray", vmin=v[0], vmax=v[1], extent=(0, N, Z, 0), aspect="equal")
     ax.set_title(f"{label}: {name} cut at {where}  ({Z:,} x {N:,} px, {px * 1e3:.4g} um)", fontsize=11)
     if seam:
         for zs in seam:
@@ -95,7 +108,7 @@ def cut_figure(cut, name, where, px, seam, label, out):
         ax.add_patch(Rectangle((x0, 0), W10, Z, fill=False, ec=c, lw=1.5, ls="--"))
         a = fig.add_subplot(g1[0, i])
         a.imshow(binned(cut[:, x0:x0 + W10], 4), cmap="gray", vmin=v[0], vmax=v[1],
-                 extent=(x0, x0 + W10, Z, 0), aspect="auto")
+                 extent=(x0, x0 + W10, Z, 0), aspect="equal")
         if seam:
             for zs in seam:
                 a.axhline(zs, color="yellow", lw=0.8, ls="--")
@@ -124,7 +137,9 @@ def cut_figure(cut, name, where, px, seam, label, out):
         a.set_xticks([]); a.set_yticks([])
         for sp in a.spines.values():
             sp.set_color(c); sp.set_linewidth(2)
-    plt.savefig(out, dpi=200)
+    if VR:
+        colorbar(fig, VR)
+    plt.savefig(out, dpi=400)
     plt.close(fig)
     print("saved", out, flush=True)
 
@@ -138,7 +153,12 @@ def main():
     p.add_argument("--seam", type=int, nargs="*", default=None,
                    help="per level overlap: first and last+1 rec row seen by both levels (pairs)")
     p.add_argument("--px", type=float, default=0.4596e-3, help="pixel, mm")
+    p.add_argument("--vrange", type=float, nargs=2, default=None, help="fixed grey range + colorbar")
+    p.add_argument("--cuts", type=int, nargs=2, default=None, metavar=("Y", "X"),
+                   help="vertical cuts shown in the overview (default: the first of each found)")
     a = p.parse_args()
+    global VR
+    VR = a.vrange
 
     with h5py.File(a.rec, "r") as f:
         d = f["exchange/data"]
@@ -154,6 +174,12 @@ def main():
         raise SystemExit(f"no ortho_*.f32 next to {a.rec} (step8 --ortho-y/--ortho-x)")
     ys = [v for ax_, v in cuts if ax_ == "y"]
     xs = [v for ax_, v in cuts if ax_ == "x"]
+    if a.cuts:                       # the requested ones, if saved
+        for ax_, v in (("y", a.cuts[0]), ("x", a.cuts[1])):
+            if (ax_, v) not in cuts:
+                print(f"no ortho_{ax_}{v}.f32: not shown", flush=True)
+        ys = [a.cuts[0]] if ("y", a.cuts[0]) in cuts else []
+        xs = [a.cuts[1]] if ("x", a.cuts[1]) in cuts else []
 
     # ---- 1. overview: x-y + one x-z + one y-z
     n_ = xy.shape[0]
@@ -161,15 +187,11 @@ def main():
     sc = tissue_score(xy, np.hypot(yy - n_ / 2, xx - n_ / 2) < 0.42 * n_)
     v = levels(xy, sc)
     fig = plt.figure(figsize=(13.333, 7.5))
-    g = fig.add_gridspec(2, 2, left=0.04, right=0.995, top=0.93, bottom=0.04,
+    g = fig.add_gridspec(2, 2, left=0.04, right=0.95, top=0.93, bottom=0.04,
                          width_ratios=[1, 1.9], height_ratios=[1, 1], wspace=0.08, hspace=0.25)
     a0 = fig.add_subplot(g[:, 0])
     a0.imshow(xy, cmap="gray", vmin=v[0], vmax=v[1], extent=(0, N, N, 0))
     a0.set_title(f"x-y, slice {zm} of {Z}", fontsize=11)
-    for y in ys:
-        a0.axhline(y, color="tab:red", lw=1)
-    for x in xs:
-        a0.axvline(x, color="tab:cyan", lw=1)
     scalebar(a0, 0, N, 0, N, a.px, 5, "5 mm", 10)
     for i, (key, col) in enumerate([(("y", ys[0]) if ys else None, "tab:red"),
                                     (("x", xs[0]) if xs else None, "tab:cyan")]):
@@ -181,8 +203,7 @@ def main():
         s_ = tissue_score(cb, (np.abs(xs_ - N / 2) < 0.45 * N)[None, :] & np.ones((cb.shape[0], 1), bool))
         vv = levels(cb, s_)
         ax = fig.add_subplot(g[i, 1])
-        ax.imshow(cb, cmap="gray", vmin=vv[0], vmax=vv[1], extent=(0, N, Z, 0), aspect="auto")
-        ax.axhline(zm, color="gold", lw=0.8)
+        ax.imshow(cb, cmap="gray", vmin=vv[0], vmax=vv[1], extent=(0, N, Z, 0), aspect="equal")
         if a.seam:
             for zs in a.seam:
                 ax.axhline(zs, color="yellow", lw=0.8, ls="--")
@@ -191,8 +212,10 @@ def main():
                      fontsize=10, color=col)
         scalebar(ax, 0, N, 0, Z, a.px, 5, "5 mm", 9)
     fig.suptitle(a.label, fontsize=12)
+    if VR:
+        colorbar(fig, VR)
     out = f"{a.prefix}_ortho.png"
-    plt.savefig(out, dpi=200)
+    plt.savefig(out, dpi=400)
     plt.close(fig)
     print("saved", out, flush=True)
 

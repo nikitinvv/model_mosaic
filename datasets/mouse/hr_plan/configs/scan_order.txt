@@ -1,0 +1,48 @@
+ 1  mouse_brain_hr_mosaic_L01_r3_s1  X=4.236  Y=-9.500  2048 angles  (empty tile)
+ 2  mouse_brain_hr_mosaic_L01_r2_s1  X=2.494  Y=-9.500  20480 angles
+ 3  mouse_brain_hr_mosaic_L01_r1_s1  X=0.753  Y=-9.500  20480 angles
+ 4  mouse_brain_hr_mosaic_L02_r3_s1  X=4.236  Y=-8.570  2048 angles  (empty tile)
+ 5  mouse_brain_hr_mosaic_L02_r2_s1  X=2.494  Y=-8.570  20480 angles
+ 6  mouse_brain_hr_mosaic_L02_r1_s1  X=0.753  Y=-8.570  20480 angles
+ 7  mouse_brain_hr_mosaic_L03_r3_s1  X=4.236  Y=-7.640  2048 angles  (empty tile)
+ 8  mouse_brain_hr_mosaic_L03_r2_s1  X=2.494  Y=-7.640  20480 angles
+ 9  mouse_brain_hr_mosaic_L03_r1_s1  X=0.753  Y=-7.640  20480 angles
+10  mouse_brain_hr_mosaic_L04_r3_s1  X=4.236  Y=-6.709  20480 angles
+11  mouse_brain_hr_mosaic_L04_r2_s1  X=2.494  Y=-6.709  20480 angles
+12  mouse_brain_hr_mosaic_L04_r1_s1  X=0.753  Y=-6.709  20480 angles
+13  mouse_brain_hr_mosaic_L05_r3_s1  X=4.236  Y=-5.779  20480 angles
+14  mouse_brain_hr_mosaic_L05_r2_s1  X=2.494  Y=-5.779  20480 angles
+15  mouse_brain_hr_mosaic_L05_r1_s1  X=0.753  Y=-5.779  20480 angles
+16  mouse_brain_hr_mosaic_L06_r3_s1  X=4.236  Y=-4.849  20480 angles
+17  mouse_brain_hr_mosaic_L06_r2_s1  X=2.494  Y=-4.849  20480 angles
+18  mouse_brain_hr_mosaic_L06_r1_s1  X=0.753  Y=-4.849  20480 angles
+19  mouse_brain_hr_mosaic_L07_r3_s1  X=4.236  Y=-3.919  20480 angles
+20  mouse_brain_hr_mosaic_L07_r2_s1  X=2.494  Y=-3.919  20480 angles
+21  mouse_brain_hr_mosaic_L07_r1_s1  X=0.753  Y=-3.919  20480 angles
+22  mouse_brain_hr_mosaic_L08_r3_s1  X=4.236  Y=-2.988  20480 angles
+23  mouse_brain_hr_mosaic_L08_r2_s1  X=2.494  Y=-2.988  20480 angles
+24  mouse_brain_hr_mosaic_L08_r1_s1  X=0.753  Y=-2.988  20480 angles
+25  mouse_brain_hr_mosaic_L09_r3_s1  X=4.236  Y=-2.058  20480 angles
+26  mouse_brain_hr_mosaic_L09_r2_s1  X=2.494  Y=-2.058  20480 angles
+27  mouse_brain_hr_mosaic_L09_r1_s1  X=0.753  Y=-2.058  20480 angles
+28  mouse_brain_hr_mosaic_L10_r3_s1  X=4.236  Y=-1.128  20480 angles
+29  mouse_brain_hr_mosaic_L10_r2_s1  X=2.494  Y=-1.128  20480 angles
+30  mouse_brain_hr_mosaic_L10_r1_s1  X=0.753  Y=-1.128  20480 angles
+31  mouse_brain_hr_mosaic_L11_r3_s1  X=4.236  Y=-0.198  20480 angles
+32  mouse_brain_hr_mosaic_L11_r2_s1  X=2.494  Y=-0.198  20480 angles
+33  mouse_brain_hr_mosaic_L11_r1_s1  X=0.753  Y=-0.198  20480 angles
+34  mouse_brain_hr_mosaic_L12_r3_s1  X=4.236  Y=0.733  20480 angles
+35  mouse_brain_hr_mosaic_L12_r2_s1  X=2.494  Y=0.733  20480 angles
+36  mouse_brain_hr_mosaic_L12_r1_s1  X=0.753  Y=0.733  20480 angles
+37  mouse_brain_hr_mosaic_L13_r3_s1  X=4.236  Y=1.663  20480 angles
+38  mouse_brain_hr_mosaic_L13_r2_s1  X=2.494  Y=1.663  20480 angles
+39  mouse_brain_hr_mosaic_L13_r1_s1  X=0.753  Y=1.663  20480 angles
+40  mouse_brain_hr_mosaic_L14_r3_s1  X=4.236  Y=2.593  20480 angles
+41  mouse_brain_hr_mosaic_L14_r2_s1  X=2.494  Y=2.593  20480 angles
+42  mouse_brain_hr_mosaic_L14_r1_s1  X=0.753  Y=2.593  20480 angles
+43  mouse_brain_hr_mosaic_L15_r3_s1  X=4.236  Y=3.523  2048 angles  (empty tile)
+44  mouse_brain_hr_mosaic_L15_r2_s1  X=2.494  Y=3.523  20480 angles
+45  mouse_brain_hr_mosaic_L15_r1_s1  X=0.753  Y=3.523  20480 angles
+46  mouse_brain_hr_mosaic_L16_r3_s1  X=4.236  Y=4.454  2048 angles  (empty tile)
+47  mouse_brain_hr_mosaic_L16_r2_s1  X=2.494  Y=4.454  20480 angles
+48  mouse_brain_hr_mosaic_L16_r1_s1  X=0.753  Y=4.454  20480 angles

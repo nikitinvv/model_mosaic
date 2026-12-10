@@ -1,0 +1,487 @@
+{
+ "axis_lo_px": 3024.100830078125,
+ "axis_offset_mm": 0.3921069802978515,
+ "y_sign": 1,
+ "tissue_w_mm": [
+  -9.5,
+  4.75
+ ],
+ "Rmax_mm": 5.0800787802978515,
+ "tiles": [
+  {
+   "level": 1,
+   "ring": 3,
+   "SampleInX": 4.236,
+   "SampleInY": -9.5,
+   "order": 1,
+   "low": true,
+   "angles": 2048
+  },
+  {
+   "level": 1,
+   "ring": 2,
+   "SampleInX": 2.494,
+   "SampleInY": -9.5,
+   "Rneeded_mm": 2.0,
+   "n_rings": 2,
+   "order": 2,
+   "angles": 20480
+  },
+  {
+   "level": 1,
+   "ring": 1,
+   "SampleInX": 0.753,
+   "SampleInY": -9.5,
+   "Rneeded_mm": 2.0,
+   "n_rings": 2,
+   "order": 3,
+   "angles": 20480
+  },
+  {
+   "level": 2,
+   "ring": 3,
+   "SampleInX": 4.236,
+   "SampleInY": -8.57,
+   "order": 4,
+   "low": true,
+   "angles": 2048
+  },
+  {
+   "level": 2,
+   "ring": 2,
+   "SampleInX": 2.494,
+   "SampleInY": -8.57,
+   "Rneeded_mm": 2.391,
+   "n_rings": 2,
+   "order": 5,
+   "angles": 20480
+  },
+  {
+   "level": 2,
+   "ring": 1,
+   "SampleInX": 0.753,
+   "SampleInY": -8.57,
+   "Rneeded_mm": 2.391,
+   "n_rings": 2,
+   "order": 6,
+   "angles": 20480
+  },
+  {
+   "level": 3,
+   "ring": 3,
+   "SampleInX": 4.236,
+   "SampleInY": -7.64,
+   "order": 7,
+   "low": true,
+   "angles": 2048
+  },
+  {
+   "level": 3,
+   "ring": 2,
+   "SampleInX": 2.494,
+   "SampleInY": -7.64,
+   "Rneeded_mm": 3.082,
+   "n_rings": 2,
+   "order": 8,
+   "angles": 20480
+  },
+  {
+   "level": 3,
+   "ring": 1,
+   "SampleInX": 0.753,
+   "SampleInY": -7.64,
+   "Rneeded_mm": 3.082,
+   "n_rings": 2,
+   "order": 9,
+   "angles": 20480
+  },
+  {
+   "level": 4,
+   "ring": 3,
+   "SampleInX": 4.236,
+   "SampleInY": -6.709,
+   "Rneeded_mm": 3.947,
+   "n_rings": 3,
+   "order": 10,
+   "angles": 20480
+  },
+  {
+   "level": 4,
+   "ring": 2,
+   "SampleInX": 2.494,
+   "SampleInY": -6.709,
+   "Rneeded_mm": 3.947,
+   "n_rings": 3,
+   "order": 11,
+   "angles": 20480
+  },
+  {
+   "level": 4,
+   "ring": 1,
+   "SampleInX": 0.753,
+   "SampleInY": -6.709,
+   "Rneeded_mm": 3.947,
+   "n_rings": 3,
+   "order": 12,
+   "angles": 20480
+  },
+  {
+   "level": 5,
+   "ring": 3,
+   "SampleInX": 4.236,
+   "SampleInY": -5.779,
+   "Rneeded_mm": 4.451,
+   "n_rings": 3,
+   "order": 13,
+   "angles": 20480
+  },
+  {
+   "level": 5,
+   "ring": 2,
+   "SampleInX": 2.494,
+   "SampleInY": -5.779,
+   "Rneeded_mm": 4.451,
+   "n_rings": 3,
+   "order": 14,
+   "angles": 20480
+  },
+  {
+   "level": 5,
+   "ring": 1,
+   "SampleInX": 0.753,
+   "SampleInY": -5.779,
+   "Rneeded_mm": 4.451,
+   "n_rings": 3,
+   "order": 15,
+   "angles": 20480
+  },
+  {
+   "level": 6,
+   "ring": 3,
+   "SampleInX": 4.236,
+   "SampleInY": -4.849,
+   "Rneeded_mm": 4.855,
+   "n_rings": 3,
+   "order": 16,
+   "angles": 20480
+  },
+  {
+   "level": 6,
+   "ring": 2,
+   "SampleInX": 2.494,
+   "SampleInY": -4.849,
+   "Rneeded_mm": 4.855,
+   "n_rings": 3,
+   "order": 17,
+   "angles": 20480
+  },
+  {
+   "level": 6,
+   "ring": 1,
+   "SampleInX": 0.753,
+   "SampleInY": -4.849,
+   "Rneeded_mm": 4.855,
+   "n_rings": 3,
+   "order": 18,
+   "angles": 20480
+  },
+  {
+   "level": 7,
+   "ring": 3,
+   "SampleInX": 4.236,
+   "SampleInY": -3.919,
+   "Rneeded_mm": 5.03,
+   "n_rings": 3,
+   "order": 19,
+   "angles": 20480
+  },
+  {
+   "level": 7,
+   "ring": 2,
+   "SampleInX": 2.494,
+   "SampleInY": -3.919,
+   "Rneeded_mm": 5.03,
+   "n_rings": 3,
+   "order": 20,
+   "angles": 20480
+  },
+  {
+   "level": 7,
+   "ring": 1,
+   "SampleInX": 0.753,
+   "SampleInY": -3.919,
+   "Rneeded_mm": 5.03,
+   "n_rings": 3,
+   "order": 21,
+   "angles": 20480
+  },
+  {
+   "level": 8,
+   "ring": 3,
+   "SampleInX": 4.236,
+   "SampleInY": -2.988,
+   "Rneeded_mm": 5.158,
+   "n_rings": 3,
+   "order": 22,
+   "angles": 20480
+  },
+  {
+   "level": 8,
+   "ring": 2,
+   "SampleInX": 2.494,
+   "SampleInY": -2.988,
+   "Rneeded_mm": 5.158,
+   "n_rings": 3,
+   "order": 23,
+   "angles": 20480
+  },
+  {
+   "level": 8,
+   "ring": 1,
+   "SampleInX": 0.753,
+   "SampleInY": -2.988,
+   "Rneeded_mm": 5.158,
+   "n_rings": 3,
+   "order": 24,
+   "angles": 20480
+  },
+  {
+   "level": 9,
+   "ring": 3,
+   "SampleInX": 4.236,
+   "SampleInY": -2.058,
+   "Rneeded_mm": 5.18,
+   "n_rings": 3,
+   "order": 25,
+   "angles": 20480
+  },
+  {
+   "level": 9,
+   "ring": 2,
+   "SampleInX": 2.494,
+   "SampleInY": -2.058,
+   "Rneeded_mm": 5.18,
+   "n_rings": 3,
+   "order": 26,
+   "angles": 20480
+  },
+  {
+   "level": 9,
+   "ring": 1,
+   "SampleInX": 0.753,
+   "SampleInY": -2.058,
+   "Rneeded_mm": 5.18,
+   "n_rings": 3,
+   "order": 27,
+   "angles": 20480
+  },
+  {
+   "level": 10,
+   "ring": 3,
+   "SampleInX": 4.236,
+   "SampleInY": -1.128,
+   "Rneeded_mm": 5.127,
+   "n_rings": 3,
+   "order": 28,
+   "angles": 20480
+  },
+  {
+   "level": 10,
+   "ring": 2,
+   "SampleInX": 2.494,
+   "SampleInY": -1.128,
+   "Rneeded_mm": 5.127,
+   "n_rings": 3,
+   "order": 29,
+   "angles": 20480
+  },
+  {
+   "level": 10,
+   "ring": 1,
+   "SampleInX": 0.753,
+   "SampleInY": -1.128,
+   "Rneeded_mm": 5.127,
+   "n_rings": 3,
+   "order": 30,
+   "angles": 20480
+  },
+  {
+   "level": 11,
+   "ring": 3,
+   "SampleInX": 4.236,
+   "SampleInY": -0.198,
+   "Rneeded_mm": 5.06,
+   "n_rings": 3,
+   "order": 31,
+   "angles": 20480
+  },
+  {
+   "level": 11,
+   "ring": 2,
+   "SampleInX": 2.494,
+   "SampleInY": -0.198,
+   "Rneeded_mm": 5.06,
+   "n_rings": 3,
+   "order": 32,
+   "angles": 20480
+  },
+  {
+   "level": 11,
+   "ring": 1,
+   "SampleInX": 0.753,
+   "SampleInY": -0.198,
+   "Rneeded_mm": 5.06,
+   "n_rings": 3,
+   "order": 33,
+   "angles": 20480
+  },
+  {
+   "level": 12,
+   "ring": 3,
+   "SampleInX": 4.236,
+   "SampleInY": 0.733,
+   "Rneeded_mm": 4.706,
+   "n_rings": 3,
+   "order": 34,
+   "angles": 20480
+  },
+  {
+   "level": 12,
+   "ring": 2,
+   "SampleInX": 2.494,
+   "SampleInY": 0.733,
+   "Rneeded_mm": 4.706,
+   "n_rings": 3,
+   "order": 35,
+   "angles": 20480
+  },
+  {
+   "level": 12,
+   "ring": 1,
+   "SampleInX": 0.753,
+   "SampleInY": 0.733,
+   "Rneeded_mm": 4.706,
+   "n_rings": 3,
+   "order": 36,
+   "angles": 20480
+  },
+  {
+   "level": 13,
+   "ring": 3,
+   "SampleInX": 4.236,
+   "SampleInY": 1.663,
+   "Rneeded_mm": 4.564,
+   "n_rings": 3,
+   "order": 37,
+   "angles": 20480
+  },
+  {
+   "level": 13,
+   "ring": 2,
+   "SampleInX": 2.494,
+   "SampleInY": 1.663,
+   "Rneeded_mm": 4.564,
+   "n_rings": 3,
+   "order": 38,
+   "angles": 20480
+  },
+  {
+   "level": 13,
+   "ring": 1,
+   "SampleInX": 0.753,
+   "SampleInY": 1.663,
+   "Rneeded_mm": 4.564,
+   "n_rings": 3,
+   "order": 39,
+   "angles": 20480
+  },
+  {
+   "level": 14,
+   "ring": 3,
+   "SampleInX": 4.236,
+   "SampleInY": 2.593,
+   "Rneeded_mm": 4.075,
+   "n_rings": 3,
+   "order": 40,
+   "angles": 20480
+  },
+  {
+   "level": 14,
+   "ring": 2,
+   "SampleInX": 2.494,
+   "SampleInY": 2.593,
+   "Rneeded_mm": 4.075,
+   "n_rings": 3,
+   "order": 41,
+   "angles": 20480
+  },
+  {
+   "level": 14,
+   "ring": 1,
+   "SampleInX": 0.753,
+   "SampleInY": 2.593,
+   "Rneeded_mm": 4.075,
+   "n_rings": 3,
+   "order": 42,
+   "angles": 20480
+  },
+  {
+   "level": 15,
+   "ring": 3,
+   "SampleInX": 4.236,
+   "SampleInY": 3.523,
+   "order": 43,
+   "low": true,
+   "angles": 2048
+  },
+  {
+   "level": 15,
+   "ring": 2,
+   "SampleInX": 2.494,
+   "SampleInY": 3.523,
+   "Rneeded_mm": 3.261,
+   "n_rings": 2,
+   "order": 44,
+   "angles": 20480
+  },
+  {
+   "level": 15,
+   "ring": 1,
+   "SampleInX": 0.753,
+   "SampleInY": 3.523,
+   "Rneeded_mm": 3.261,
+   "n_rings": 2,
+   "order": 45,
+   "angles": 20480
+  },
+  {
+   "level": 16,
+   "ring": 3,
+   "SampleInX": 4.236,
+   "SampleInY": 4.454,
+   "order": 46,
+   "low": true,
+   "angles": 2048
+  },
+  {
+   "level": 16,
+   "ring": 2,
+   "SampleInX": 2.494,
+   "SampleInY": 4.454,
+   "Rneeded_mm": 1.982,
+   "n_rings": 2,
+   "order": 47,
+   "angles": 20480
+  },
+  {
+   "level": 16,
+   "ring": 1,
+   "SampleInX": 0.753,
+   "SampleInY": 4.454,
+   "Rneeded_mm": 1.982,
+   "n_rings": 2,
+   "order": 48,
+   "angles": 20480
+  }
+ ]
+}

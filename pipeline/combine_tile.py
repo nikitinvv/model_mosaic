@@ -2,10 +2,12 @@
 """One 19-BM tile (ring) from its raw segments -> corrected frames on a uniform
 0..360 deg grid (used by tiles_driver.py).  Per 16-row slab: flip, dezinger,
 dark/flat, resampling onto the grid, ring removal; also the band stats (--stats).
-Output exchange/data (NT, H, W) float32, contiguous."""
+Output exchange/data (NT, H, W) float32 in blocks of 16 angles x nz rows (big writes).
+The ranks of a tile read neighbouring slabs together and exchange rows (big reads)."""
 import argparse
 import glob
 import os
+import re
 import shutil
 import sys
 import time
@@ -16,6 +18,7 @@ import h5py
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+BA = 16                     # angles per tile block
 sys.path.insert(0, HERE)
 import gio_h5  # noqa: E402
 
@@ -52,6 +55,8 @@ def parse(argv=None):
     p.add_argument("--fw-sigma", type=float, default=1.0)
     p.add_argument("--fw-level", type=int, default=7, help="ring removal levels; 0 = off")
     p.add_argument("--io-threads", type=int, default=16)
+    p.add_argument("--no-hflip", action="store_true",
+                   help="flip the rows only, not the columns (the stage then moves the tiles left to right)")
     p.add_argument("--sync-write", action="store_true",
                    help="write each slab before the next (less memory: no second slab buffer)")
     p.add_argument("--stats", type=int, nargs=3, default=None, metavar=("OVERLAP", "VOVERLAP", "AXIS"),
@@ -60,7 +65,13 @@ def parse(argv=None):
     return p.parse_args(argv)
 
 
+def scalar(v):
+    """a value stored as a scalar or as a 1-element array"""
+    return np.asarray(v).reshape(-1)[0]
+
+
 def epoch(v):
+    v = scalar(v)
     if isinstance(v, bytes):
         v = v.decode()
     return datetime.strptime(v, "%Y-%m-%dT%H:%M:%S%z").timestamp()
@@ -107,7 +118,7 @@ def segment_info(fn, cache_dir=None):
         nw = f["exchange/data_white"].shape[0] if "exchange/data_white" in f else 0
         step = (th[-1] - th[0]) / (NT - 1) if NT > 1 else 0.0
         if "process/acquisition/rotation/step" in f:     # exact (theta is float32)
-            step = float(f["process/acquisition/rotation/step"][()])
+            step = float(scalar(f["process/acquisition/rotation/step"][()]))
         t0, cs, tt = times_and_stamps(f, nd, nw, NT)
         t1 = epoch(f["process/acquisition/end_date"][()]) \
             if "process/acquisition/end_date" in f else t0
@@ -138,7 +149,7 @@ def segment_info(fn, cache_dir=None):
             s["t_white"] = tw_ if tw_ is not None else t0
         else:
             # no camera stamps: find dropped / repeated frames in the images
-            na = int(f["process/acquisition/rotation/num_angles"][()]) \
+            na = int(scalar(f["process/acquisition/rotation/num_angles"][()])) \
                 if "process/acquisition/rotation/num_angles" in f else NT
             st, info = stamps_from_images(fn, NT, na, cache_dir)
             keep = st >= 0
@@ -263,10 +274,23 @@ def build_grid(segs, dtheta):
                 gap=gap, offs=offs, n_measured=len(A) - 2)
 
 
+def newest_only(files):
+    """A repeated segment (beam loss, short file) is written again under the next plugin id: keep the newest file of each segment."""
+    rx = re.compile(r"^(.*_s\d+)_(\d+)\.h5$")
+    newest = {}
+    for fn in files:
+        m = rx.match(fn)
+        if m: newest[m.group(1)] = max(newest.get(m.group(1), 0), int(m.group(2)))
+    return [fn for fn in files if not rx.match(fn) or int(rx.match(fn).group(2)) == newest[rx.match(fn).group(1)]]
+
+
 def setup(a):
-    # names: {tile}_NNNN.h5, or {tile}_sK_NNNN.h5 (segment number K, scan number NNNN)
+    # names: {tile}_NNNN.h5 (or _NNN), or {tile}_sK_NNNN.h5 / {tile}_sK_NNN.h5 (segment number K, plugin file number NNNN or NNN)
     pat = f"{a.raw_dir}/{a.name}_[0-9][0-9][0-9][0-9].h5"
-    files = sorted(glob.glob(pat) + glob.glob(f"{a.raw_dir}/{a.name}_s[0-9]*_[0-9][0-9][0-9][0-9].h5"))
+    files = sorted(glob.glob(pat) + glob.glob(f"{a.raw_dir}/{a.name}_[0-9][0-9][0-9].h5")
+                   + glob.glob(f"{a.raw_dir}/{a.name}_s[0-9]*_[0-9][0-9][0-9][0-9].h5")
+                   + glob.glob(f"{a.raw_dir}/{a.name}_s[0-9]*_[0-9][0-9][0-9].h5"))
+    files = newest_only(files)
     segs = []
     for fn in files:
         s = segment_info(fn, f"{os.path.dirname(os.path.abspath(a.out))}/scan_check")
@@ -293,7 +317,7 @@ def setup(a):
             g[key] = g[key][sel]
     # flat sets, sorted by acquisition time
     if a.flat_pool:
-        names = sorted({f for pat in a.flat_pool for f in (glob.glob(pat) or [pat])})
+        names = newest_only(sorted({f for pat in a.flat_pool for f in (glob.glob(pat) or [pat])}))
         fsets = []
         for fn in names:
             try:
@@ -393,6 +417,27 @@ def geometry(a, plan):
     return len(g["grid"]), R0, R1, list(range(R0, R1, a.nz)), a.out + ".part", a.out + ".done"
 
 
+def chunks_of(a, W):
+    return (BA, a.nz, W)
+
+
+def block_base(d):
+    """offset of block (0, 0); checks that block (j, s) is at base + (j * NS + s) * block size"""
+    BA, nz, W = d.chunks
+    NS = -(-d.shape[1] // nz)
+    cb = BA * nz * W * 4
+    if cb % 4096:
+        raise SystemExit(f"block of {BA} x {nz} x {W} float32 is not page-aligned")
+    off = {}
+    d.id.chunk_iter(lambda ci: off.__setitem__((ci.chunk_offset[0] // BA, ci.chunk_offset[1] // nz),
+                                               ci.byte_offset))
+    base = off[(0, 0)]
+    bad = [k for k, o in off.items() if o != base + (k[0] * NS + k[1]) * cb]
+    if bad or len(off) != -(-d.shape[0] // BA) * NS:
+        raise SystemExit(f"blocks not back to back ({len(bad)} misplaced)")
+    return base
+
+
 def init(a, plan):
     """create OUT.part (space allocated) and the marker dir; keep both to resume"""
     segs, H, W, dref, g, v = plan
@@ -402,7 +447,7 @@ def init(a, plan):
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     if os.path.exists(part):
         with h5py.File(part, "r") as f:
-            same = f["exchange/data"].shape == (NTG, NR, W) and (
+            same = f["exchange/data"].shape == (NTG, NR, W) and f["exchange/data"].chunks == chunks_of(a, W) and (
                 not a.stats or ("process/band_stats" in f
                                 and f["process/band_stats"].shape == (len(slabs), 5, NTG)))
         if not same:                     # other shape, --nz or --stats: start over
@@ -426,16 +471,21 @@ def init(a, plan):
         raise SystemExit(f"{a.out} exists; delete it to redo")
     shutil.rmtree(done_dir, ignore_errors=True)
 
-    def dcpl():
+    def dcpl(chunks=None):
         p = h5py.h5p.create(h5py.h5p.DATASET_CREATE)
-        p.set_layout(h5py.h5d.CONTIGUOUS)
+        if chunks:
+            p.set_chunk(chunks)
+        else:
+            p.set_layout(h5py.h5d.CONTIGUOUS)
         p.set_alloc_time(h5py.h5d.ALLOC_TIME_EARLY)
         p.set_fill_time(h5py.h5d.FILL_TIME_NEVER)
         return p
-    with h5py.File(part, "w", alignment_threshold=1, alignment_interval=4096) as f:
+    chunks = chunks_of(a, W)
+    with h5py.File(part, "w", libver="latest", alignment_threshold=1, alignment_interval=4096) as f:
         ex = f.create_group("exchange")
         h5py.h5d.create(ex.id, b"data", h5py.h5t.IEEE_F32LE,
-                        h5py.h5s.create_simple((NTG, NR, W)), dcpl=dcpl()).close()
+                        h5py.h5s.create_simple((NTG, NR, W)), dcpl=dcpl(chunks)).close()
+        ex["data"].attrs["block_base"] = block_base(ex["data"])
         if a.stats:
             pgs = f.require_group("process")
             h5py.h5d.create(pgs.id, b"band_stats", h5py.h5t.IEEE_F32LE,
@@ -459,7 +509,7 @@ def init(a, plan):
                 dtheta=g["dtheta"], rows=(R0, R1),
                 darks=os.path.basename(dref["file"]),
                 flats=" ".join(os.path.basename(x["file"]) for x in g["flat_sets"]),
-                flip="vertical and horizontal",
+                flip="vertical" if a.no_hflip else "vertical and horizontal",
                 dezinger=a.dezinger, dezinger_threshold=a.dezinger_threshold,
                 stripe=f"fw sigma={a.fw_sigma} sym16 level={a.fw_level}",
                 content="dark-flat corrected transmission (no -log), flipped, dezinger, "
@@ -493,17 +543,20 @@ def layouts(a, plan):
             + ([(a.out + ".part", "process/band_stats")] if a.stats else []))
 
 
-def work(a, plan, rank, size):
-    """rank r of size takes row slabs r, r+size, ...; a marker per slab"""
+def work(a, plan, rank, size, comm):
+    """rounds of `size` neighbouring slabs, rank r takes the r-th; a marker per slab"""
     import cupy as cp
     import remove_stripe                      # tomocupy's fw ring filter
+    from mpi4py import MPI
     segs, H, W, dref, g, v = plan
     NTG, R0, R1, slabs, part, done_dir = geometry(a, plan)
     NR = R1 - R0
-    mine = slabs[rank::size]
-    off0 = gio_h5.layout(part, ["exchange/data"])["exchange/data"]["offset"]
-    if off0 is None:
-        raise SystemExit(f"{part}: exchange/data not allocated")
+    rounds = [slabs[i:i + size] for i in range(0, len(slabs), size)]
+    mine = [r_[rank] for r_ in rounds if len(r_) > rank]
+    with h5py.File(part, "r") as f:
+        base = int(f["exchange/data"].attrs["block_base"])
+    NJ, NS = -(-NTG // BA), -(-NR // a.nz)
+    cb = BA * a.nz * W * 4
     stats_off = gio_h5.layout(part, ["process/band_stats"])["process/band_stats"]["offset"] \
         if a.stats else None
     log(f"  [rank {rank}/{size}] {os.uname().nodename.split('.')[0]} "
@@ -534,12 +587,12 @@ def work(a, plan, rank, size):
     whiters = [gio_h5.FrameRows(fsets[k]["file"], "exchange/data_white", pool) for k in kset]
     fo = gio_h5.Writer(part)
     thr = a.dezinger_threshold
-    row_b = W * 4
 
     if a.stats:
         OVs, VOVs, Cs = a.stats
         ms, hms = a.stats_margin
-        col_bands = [(W - OVs + hms, W - hms), (hms, OVs - hms), (hms, 2 * Cs - hms)]
+        fold = (hms, 2 * Cs - hms) if 2 * Cs <= W else (2 * Cs - W + hms, W - hms)   # symmetric about the axis
+        col_bands = [(W - OVs + hms, W - hms), (hms, OVs - hms), fold]
         row_bands = [(ms, VOVs - ms), (H - VOVs + ms, H - ms)]      # absolute tile rows
 
     def band_means(out, z0):
@@ -555,35 +608,91 @@ def work(a, plan, rank, size):
         return res
 
     def write_slab(out, z0, marker):
+        """one write per block (the last ones padded)"""
         tw = time.time()
-        n = out.shape[1] * row_b
+        nz = out.shape[1]
+        si = (z0 - R0) // a.nz
 
-        def put(k):
-            fo.pwrite(off0 + (k * NR + (z0 - R0)) * row_b, out[k].reshape(-1).view(np.uint8)[:n])
-        list(wpool.map(put, range(NTG), chunksize=256))
+        def put(j):
+            blk = out[j * BA:(j + 1) * BA]
+            if blk.shape != (BA, a.nz, W):
+                pad = np.zeros((BA, a.nz, W), np.float32)
+                pad[:blk.shape[0], :nz] = blk
+                blk = pad
+            fo.pwrite(base + (j * NS + si) * cb, blk.reshape(-1).view(np.uint8))
+        list(wpool.map(put, range(NJ)))
         if a.stats:
-            si = (z0 - R0) // a.nz
             fo.pwrite(stats_off + si * 5 * NTG * 4, band_means(out, z0).reshape(-1).view(np.uint8))
         fo.fsync()
         open(marker, "w").close()
         return time.time() - tw
 
+    def read_rows(fr_rows, fr, rnd):
+        """my slab's raw rows (frames fr): each rank reads all rows of the round for a
+        share of the frames, then Alltoallv hands every rank its own rows"""
+        n = len(rnd)
+        z_hi = [min(z + a.nz, R1) for z in rnd]
+        nrow = [z1 - z0 for z0, z1 in zip(rnd, z_hi)] + [0] * (size - n)
+        q0 = H - z_hi[-1]                          # first raw row of the round (flipped)
+        me = nrow[rank]
+        res = np.empty((len(fr), me, W), fr_rows.dtype)
+        rowt = MPI.BYTE.Create_contiguous(W * fr_rows.dtype.itemsize).Commit()
+        order = list(range(n))[::-1]               # in raw rows the last slab comes first
+        FB = 4096                                  # frames per exchange batch
+        for b0 in range(0, len(fr), FB):
+            bf = fr[b0:b0 + FB]
+            cut = [len(bf) * p // size for p in range(size + 1)]
+            mf = bf[cut[rank]:cut[rank + 1]]       # my share of the batch
+            scnt = [len(mf) * nrow[p] for p in range(size)]
+            sdsp = np.concatenate([[0], np.cumsum(scnt)[:-1]]).astype(int).tolist()
+            sbuf = np.empty((sum(scnt), W), fr_rows.dtype)
+            send = [sbuf[sdsp[p]:sdsp[p] + scnt[p]].reshape(len(mf), nrow[p], W) for p in range(size)]
+
+            def one(q):                            # one read per frame, split over the slabs
+                o = fr_rows.off[mf[q]] + q0 * fr_rows.row
+                iov = [memoryview(send[p][q]).cast("B") for p in order if send[p][q].size]
+                got = os.preadv(fr_rows.raw.fd, iov, o)
+                for v in iov:                      # short read: finish the rest
+                    if got < len(v):
+                        fr_rows.raw.read_into(o + max(got, 0), v[max(got, 0):])
+                    got -= len(v)
+                    o += len(v)
+            list(pool.map(one, range(len(mf)), chunksize=16))
+            rcnt = [(cut[p + 1] - cut[p]) * me for p in range(size)]
+            rdsp = np.concatenate([[0], np.cumsum(rcnt)[:-1]]).astype(int).tolist()
+            rbuf = res[b0:b0 + len(bf)]
+            comm.Alltoallv([sbuf, (scnt, sdsp), rowt], [rbuf, (rcnt, rdsp), rowt])
+            del send, sbuf
+        rowt.Free()
+        return res
+
     t_start = time.time()
     t_read = t_comp = t_write = 0.0
     pending = None
+    n_done = 0
     try:
-        for n_done, z0 in enumerate(mine, 1):
-            marker = f"{done_dir}/{z0:06d}"
-            if os.path.exists(marker):
+        for rnd in rounds:
+            z0 = rnd[rank] if rank < len(rnd) else None
+            todo = z0 is not None and not os.path.exists(f"{done_dir}/{z0:06d}")
+            if not comm.allreduce(int(todo)):
+                if z0 is not None:
+                    n_done += 1
                 continue
+            t = time.time()          # all ranks read, also those without a slab left
+            raw = [read_rows(r, list(fr), rnd) if len(fr) else None for r, fr in zip(raws, seg_frames)]
+            if z0 is None:
+                t_read += time.time() - t
+                continue
+            n_done += 1
             z1 = min(z0 + a.nz, R1)
             nz = z1 - z0
+            marker = f"{done_dir}/{z0:06d}"
             q0, q1 = H - z1, H - z0            # output rows z0..z1 = raw rows H-z1..H-z0, flipped
-            t = time.time()
-            raw = [r.read(q0, q1, list(fr)) if len(fr) else None for r, fr in zip(raws, seg_frames)]
             dk_h = darkr.read(q0, q1)
             fw_h = [wr.read(q0, q1) for wr in whiters]
             t_read += time.time() - t
+            if not todo:                       # done before (resume)
+                continue
 
             t = time.time()
             out = np.empty((NTG, nz, W), np.float32)
@@ -618,7 +727,7 @@ def work(a, plan, rank, size):
                         del P
                         if a.fw_level > 0:             # ring removal (0 = off)
                             o = remove_stripe.remove_stripe_fw(o, a.fw_sigma, "sym16", a.fw_level)
-                        out[:, nz - g1:nz - g0] = o[:, ::-1, ::-1].get()     # flip rows, columns
+                        out[:, nz - g1:nz - g0] = (o[:, ::-1] if a.no_hflip else o[:, ::-1, ::-1]).get()   # flip rows, columns
                         del o
                         cp.get_default_memory_pool().free_all_blocks()
                         break

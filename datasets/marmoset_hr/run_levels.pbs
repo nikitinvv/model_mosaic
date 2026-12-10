@@ -1,17 +1,17 @@
 #!/bin/bash
 #PBS -A 17445
 #PBS -q demand
-#PBS -l select=56:system=polaris
+#PBS -l select=54:system=polaris
 #PBS -l walltime=01:00:00
 #PBS -l filesystems=home:eagle
 #PBS -l place=scatter
-#PBS -N s4L7L8
+#PBS -N s4L4L28
 #PBS -j oe
 #
 # marmoset s4, levels x rings -> one volume (steps: levels_steps.sh).
 # Submit: qsub run_levels.pbs; resubmit until logs/job.out says "done".
 
-LEVELS="7 8"              # top to bottom
+LEVELS="4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28"   # top to bottom
 RINGS="1 2 3 4 5 6 7"
 ANGLE_STEP=1              # 1 = all angles
 AXIS=439                  # rotation axis (tomocupy convention)
@@ -23,12 +23,16 @@ ENERGY=50                 # keV
 DISTANCE=0.42             # m
 ALPHA=1e-4                # Paganin
 TILE_NZ=16                # rows per tile slab
-TILE_RPR=0                # ranks per ring for tiles (0 = ranks / rings)
+TILE_RPR=0                # ranks per ring for tiles (none left to make: all linked)
 MATCH_FOLD=51             # angles to smooth the theta / theta+180 match over (0 = off)
 BAND_ROWS=2048            # stitched rows per band
 SP_BLOCK=16               # output angles per stitch unit (16: page-aligned O_DIRECT writes)
+EXCLUDE_NODES="x3212c0s7b0n0"   # nodes not to use (Eagle I/O errors in two jobs, 2026-11-22)
+TILES_ONLY=               # 1 = stop after the tiles; empty = go on to stitch, FBP, figures
+VRANGE="1.06e-5 1.53e-5"  # figure grey range + colorbar (empty = percentiles)
 RAW=/eagle/APS_IRI/imaging/19BM/2026-11/2026-11-Nikitin-1026094/data
-OUT=/eagle/APS_IRI/imaging/19BM/2026-11/2026-11-Nikitin-1026094/analysis/L7L8_all
+OUT=/eagle/APS_IRI/imaging/19BM/2026-11/2026-11-Nikitin-1026094/analysis/L4L28_all
 CODE=/eagle/APS_IRI/vnikitin/marmoset_s4_alcf/code
+TILES_FROM="/eagle/APS_IRI/imaging/19BM/2026-11/2026-11-Nikitin-1026094/analysis/L4L20_all/tiles /eagle/APS_IRI/imaging/19BM/2026-11/2026-11-Nikitin-1026094/analysis/L4L22_all/tiles /eagle/APS_IRI/imaging/19BM/2026-11/2026-11-Nikitin-1026094/analysis/L4L23_all/tiles"   # link tiles found here (same settings)
 
 source $CODE/levels_steps.sh
