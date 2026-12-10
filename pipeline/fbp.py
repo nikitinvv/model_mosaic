@@ -1,8 +1,9 @@
 #!/usr/bin/env python
 """FBP of paganin_sino.h5 -> rec.h5 (N, N per slice), slices round-robin over ranks.
 
-    mpiexec ... python fbp.py --data-dir OUT [--filter shepp] [--col-hp 501] \
+    mpiexec ... python fbp.py --data-dir OUT [--filter shepp] [--col-hp 1001] \
         [--ortho-y Y] [--ortho-x X] [--fill]
+    cuts only (no rec.h5): ... --cuts-only DIR --ortho-y Y --ortho-x X [--z-step K]
 """
 import argparse
 import os
@@ -57,15 +58,21 @@ def main():
     p.add_argument("--src", default="paganin_sino.h5")
     p.add_argument("--out", default="rec.h5")
     p.add_argument("--filter", default="shepp")
-    p.add_argument("--col-hp", type=int, default=0,
+    p.add_argument("--col-hp", type=int, default=1001,
                    help="ring removal: subtract the angle-mean minus its running median "
                         "of this width along the columns; 0 = off")
     p.add_argument("--ortho-y", type=int, nargs="*", default=[], help="save row y of every slice")
     p.add_argument("--ortho-x", type=int, nargs="*", default=[], help="save column x of every slice")
     p.add_argument("--fill", action="store_true", help="keep rec.h5; redo only empty slices")
+    p.add_argument("--slices", type=int, nargs=2, default=None, metavar=("Z0", "Z1"),
+                   help="only slices Z0 .. Z1-1 (rec.h5 keeps its full shape; the others stay empty)")
+    p.add_argument("--cuts-only", default=None, metavar="DIR", help="only the ortho cuts, into DIR")
+    p.add_argument("--z-step", type=int, default=1, help="--cuts-only: every k-th slice")
     a = p.parse_args()
 
     src_fn, out_fn = f"{a.data_dir}/{a.src}", f"{a.data_dir}/{a.out}"
+    if a.cuts_only is not None and not (a.ortho_y or a.ortho_x):
+        raise SystemExit("--cuts-only needs --ortho-y and/or --ortho-x")
 
     # metadata: rank 0 reads, broadcasts
     meta = None
@@ -78,7 +85,7 @@ def main():
     N = int(at.get("width", Ns))       # rows are stored Ns wide (page alignment), N used
     NOUT = int(at.get("real_rows", NZ))
     center = float(at.get("axis_column", N / 2))
-    slices = list(range(NOUT))
+    slices = list(range(*a.slices)) if a.slices else list(range(NOUT))
     done = out_fn + ".done"            # one marker per completely written slice
     PIECE = 64 << 20                   # write piece (bytes)
     log(f"src ({NT}, {NZ}, {N}) theta {theta_deg[0]:.3f}..{theta_deg[-1]:.3f}; centre {center}; "
@@ -88,7 +95,10 @@ def main():
     # output: rank 0 creates it (all chunks allocated, 4 KiB aligned) and broadcasts offsets
     big = N * N * 4 >= 2**32          # slice over HDF5's 4 GiB chunk limit: contiguous
     off = ino = None
-    if RANK == 0:
+    cuts = a.cuts_only is not None
+    if cuts:
+        slices = list(range(0, NOUT, a.z_step))
+    if RANK == 0 and not cuts:
         if not a.fill:
             if os.path.exists(out_fn):
                 os.remove(out_fn)
@@ -121,7 +131,9 @@ def main():
                     off[ci.chunk_offset[0]] = ci.byte_offset
         ino = os.stat(out_fn).st_ino
     off, ino = COMM.bcast((off, ino), root=0)
-    if a.fill:                         # redo the slices without a marker
+    if cuts:
+        pass
+    elif a.fill:                         # redo the slices without a marker
         todo = None
         if RANK == 0 and os.path.isdir(done):
             have = {int(x) for x in os.listdir(done)}
@@ -152,7 +164,8 @@ def main():
         os.makedirs(done)
     COMM.Barrier()
     mine = slices[RANK::SIZE]
-    for i in range(60):                # the new file may not be visible on this node yet
+    fo = fod = None
+    for i in range(0 if cuts else 60):                # the new file may not be visible on this node yet
         try:
             fo = os.open(out_fn, os.O_WRONLY)
             if os.fstat(fo).st_ino == ino:
@@ -164,7 +177,7 @@ def main():
             raise SystemExit(f"rank {RANK}: cannot open the new {out_fn}")
         time.sleep(2)
     try:                               # O_DIRECT for 4 KiB-aligned pieces (keeps the page cache free)
-        fod = os.open(out_fn, os.O_WRONLY | os.O_DIRECT)
+        fod = None if cuts else os.open(out_fn, os.O_WRONLY | os.O_DIRECT)
     except (OSError, AttributeError):
         fod = None
 
@@ -173,8 +186,9 @@ def main():
     for ax, v in ortho:
         if not 0 <= v < N:
             raise SystemExit(f"--ortho-{ax} {v} outside 0..{N - 1}")
-    odir = os.path.dirname(out_fn)
+    odir = a.cuts_only if cuts else os.path.dirname(out_fn)
     if RANK == 0:
+        os.makedirs(odir, exist_ok=True)
         for ax, v in ortho:
             fn = f"{odir}/ortho_{ax}{v}.f32"
             if not a.fill or not os.path.exists(fn):
@@ -213,8 +227,11 @@ def main():
             p0, base, got = t0 * row_b, src_off[(t0, z)], 0
             if (fdd_in is not None and p0 % PAGE == 0 and base % PAGE == 0
                     and (n % PAGE == 0 or t0 + CT >= NT)):
-                r = os.preadv(fdd_in, [mva[p0:p0 + -(-n // PAGE) * PAGE]], base)
-                got = n if r >= n else max(r - r % PAGE, 0)
+                try:
+                    r = os.preadv(fdd_in, [mva[p0:p0 + -(-n // PAGE) * PAGE]], base)
+                    got = n if r >= n else max(r - r % PAGE, 0)
+                except OSError:        # e.g. GPFS refuses very large O_DIRECT reads: read buffered
+                    got = 0
             while got < n:             # buffered: unaligned chunks or a short read
                 r = os.preadv(fd_in, [mva[p0 + got:p0 + n]], base + got)
                 if r <= 0:
@@ -242,12 +259,14 @@ def main():
                         break
             while pos < len(part):
                 pos += os.pwrite(fo, part[pos:], o + pos)
-        list(wpool.map(put, range(0, len(mv), piece)))
+        if not cuts:
+            list(wpool.map(put, range(0, len(mv), piece)))
         for (ax, v), fd in ofd.items():
             line = buf[0, v] if ax == "y" else np.ascontiguousarray(buf[0, :, v])
             os.pwrite(fd, line.tobytes(), z * N * 4)
-        os.fsync(fo)
-        open(f"{done}/{z}", "w").close()   # slice complete
+        if not cuts:
+            os.fsync(fo)
+            open(f"{done}/{z}", "w").close()   # slice complete
         return time.time() - t
 
     t0 = time.time()
@@ -275,8 +294,9 @@ def main():
               f"write={tw:.0f}s elapsed={time.time() - t0:.0f}s", flush=True)
     if pend is not None:
         tw += pend.result()
-    os.fsync(fo)
-    os.close(fo)
+    if fo is not None:
+        os.fsync(fo)
+        os.close(fo)
     if fod is not None:
         os.close(fod)
     for fd in ofd.values():
@@ -290,7 +310,8 @@ def main():
     print(f"  [rank {RANK}] done: read={tr:.0f}s fbp={tc:.0f}s write={tw:.0f}s "
           f"total={time.time() - t0:.0f}s", flush=True)
     COMM.Barrier()
-    log(f"wrote {NOUT} slices to {out_fn} in {time.time() - t0:.0f}s")
+    log(f"wrote {len(slices)} slices to {odir + ' (cuts only)' if cuts else out_fn} "
+        f"in {time.time() - t0:.0f}s")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,20 @@
+#!/bin/bash
+#PBS -A 17445
+#PBS -q demand
+#PBS -l select=30:system=polaris
+#PBS -l walltime=01:00:00
+#PBS -l filesystems=home:eagle
+#PBS -l place=scatter
+#PBS -N mouse2Tiles
+#PBS -j oe
+# mouse_brain2_hr tiles only; builds the ready levels (ready_levels.sh), nodes/10 levels per job (NLV overrides).
+source /eagle/APS_IRI/vnikitin/mouse2_hr/jobs/settings.sh
+TILES_ONLY=1
+TILE_RPR=0
+READY=$(bash $JOBS/ready_levels.sh)
+[ -n "$READY" ] || { echo "no level ready (or all made)"; exit 0; }
+[ -n "$NLV" ] || NLV=$(( $(wc -l < $PBS_NODEFILE) / 10 )); [ $NLV -ge 1 ] || NLV=1
+LEVELS=$(echo $READY | tr ' ' '\n' | head -$NLV | tr '\n' ' ')
+[ -n "$FORCE_LEVELS" ] && LEVELS="$FORCE_LEVELS"      # qsub -v FORCE_LEVELS="16": build exactly these (they must be ready)
+echo "levels to build: $LEVELS"
+source $CODE/levels_steps.sh

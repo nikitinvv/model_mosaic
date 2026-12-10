@@ -23,6 +23,26 @@ Paths in the scripts (`/eagle/APS_IRI/...`, `/gdata/...`, user names) are exampl
 Examples of the two monitor figures: `monitor/mon_scan.png`, `monitor/mon_proc.png`.
 Per-job text logs: `$BASE/logs/tile_L*_r*.log`, `stitch_paganin.log`, `fbp.log`, `job.out` (units done, read/write seconds per rank).
 
+## Quick start: repeat the whole thing for a new sample (checklist)
+1. **Scan low-res**, reconstruct, and set the mosaic from it (`1_lowres_plan/hr_plan.py`). Skip this if you already know the positions (write `scan_list.csv` by hand: scan, level, ring, sample_x_mm, sample_y_mm).
+2. **Angles** (optional): `2_sparse_angles` -> `plan_rescan_<N>.csv`. For a plain dense scan write the plan with one dense segment per tile (`--dense N`, no windows).
+3. **Beamline**: follow `3_scan/HOWTO_SCAN.md`: TomoScan checklist, `--dry-run`, then the real run; set the sample name with `--base`.
+4. **While scanning**: copy the files to the compute site, run `monitor/monitor_scan.py`; measure overlaps/axis on the first levels (`4_geometry`) and put them in `settings.sh`.
+5. **Polaris**: edit `5_processing/settings.sh` (sample name, paths, levels/rings, AXIS, OVERLAP, VOVERLAP, PIXEL, DISTANCE, ENERGY, ALPHA, DTHETA), copy it with `ready_levels.sh`, `run_*.pbs`, `auto_*.sh`, `plan.csv` to a jobs folder and the files in `code/` to `CODE`. Start `auto_tiles.sh` (tiles as data arrive), then `auto_rec.sh` (geometry check + stitch + Paganin + FBP + figures, resubmitted every hour until `rec.done`). Watch with `monitor/monitor_processing.py`.
+6. **After**: bin / mask / crop (`6_after`).
+
+## What is tested and what is not
+| stage | status |
+|---|---|
+| 3 scan script, beam/frame check | used for the full 91-segment rescan (1.2 M angles), incl. repeats |
+| 4 geometry tools, geometry check | used on the rescan; check reproduces the manual numbers |
+| 5 tiles (sparse + dense, interpolation) | all 48 tiles of the rescan; automatic submission worked |
+| 5 stitch + Paganin | full run on the rescan (48 TB), FBP running at the time of writing |
+| 1 low-res plan (`hr_plan.py`), 2 sparse windows | used once for the first brain scan; needs a low-res reconstruction in the layout described in `hr_plan.py`; not generalised to other samples |
+| 6 crop to the brain box | NOT written yet (bin + mask exist) |
+| sample-specific numbers | in `settings.sh`, the plans and the README examples: replace for your sample |
+| beamline specifics | 19-BM TomoScan PV names and the beam-permit PV are hard-coded in `3_scan/mosaic_scan.py` |
+
 ## 1. Low-res scan and the mosaic positions (`1_lowres_plan`)
 1. Scan the whole sample at low resolution (we used 4 vertical positions, Vieworks 1.88 um, 180 deg, same optical centre as the Orca).
 2. Reconstruct it. `hr_plan.py` finds the rotation axis, the sign of the image motion, the brain silhouette, and from that the levels (Y) and rings (X) needed:
@@ -76,8 +96,9 @@ Copy `settings.sh`, `ready_levels.sh`, `run_*.pbs`, `plan.csv` to `$JOBS` (and k
 1. **Tiles** (while the scan is still running; each raw tile -> one clean projection stack on a uniform angle grid; sparse segments are linearly interpolated; flats pooled and blended in time):
    `qsub -l select=N run_tiles.pbs` (10 nodes per level, demand queue max 56 nodes, 1 h). `ready_levels.sh` lists the levels whose files are complete and whose next scan has started.
    `qsub -v FORCE_LEVELS=16 ...` builds exactly the given level. `auto_tiles.sh` resubmits every 5 min as data arrive.
-2. **Stitch + fold + Paganin -> FBP -> figures**: `qsub run_rec.pbs` (52 nodes in our run; `-v RUN_LEVELS=1-5` for a subset). Each job is 1 h, every step skips finished work,
+2. **Geometry check, then stitch + fold + Paganin -> FBP -> figures**: `qsub run_rec.pbs` (52 nodes in our run; `-v RUN_LEVELS=1-5` for a subset). Each job is 1 h, every step skips finished work,
    so resubmit until `rec.done` exists (`auto_rec.sh` does this). Output: `rec_L1_L16/paganin_sino.h5` (~48 TB), `rec.h5`, `figures/`. Our rate: ~290 stitch units/min, ~14 GB/s writing.
+   Before stitching, `run_rec.pbs` runs `code/check_geometry.py` once (~1 min): it measures the ring shift, level overlap and rotation axis from the tiles (3 levels: lowest, middle, highest) and compares them with `OVERLAP`, `VOVERLAP`, `AXIS`. Results: `$OUT/figures/geometry_check.png`, `$OUT/geometry_check.json`, `WARN` lines in `logs/job.out` (`GEOM_STRICT=1` stops the job on a warning; warnings only appear when the correlation is clear and the difference is > 3 px). Look at it before the long stitch runs. On our brain it reproduced the manual measurements (axis 608 at L1 and 613-614 at L9/L16, ring shift 3795.4, level overlap 342).
    Test on 3 levels first (`RUN_LEVELS=1-3`) to check axis, overlaps and alpha before the whole brain.
 
 ## 6. After the reconstruction (`6_after`)

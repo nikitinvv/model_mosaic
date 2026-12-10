@@ -1,0 +1,34 @@
+#!/bin/bash
+#PBS -A 17445
+#PBS -q demand
+#PBS -l select=52:system=polaris
+#PBS -l walltime=01:00:00
+#PBS -l filesystems=home:eagle
+#PBS -l place=scatter
+#PBS -N mouse2Rec
+#PBS -j oe
+#
+# mouse_brain2_hr, steps after the tiles (levels_steps.sh): stitch + fold + Paganin -> FBP -> figures,
+# for a range of levels (their 3 rings each must have tiles from run_tiles.pbs).
+#   qsub -v RUN_LEVELS=1-5 run_rec.pbs        # levels 1..5 -> /eagle/APS_IRI/vnikitin/mouse2_hr/rec_L1_L5
+#   qsub run_rec.pbs                          # all levels  -> .../rec_L1_L16
+# Every run has its own folder (tiles are linked from mouse2_hr/tiles), so a partial run never blocks a later one.
+# Every step skips finished work: resubmit until logs/job.out says "done".
+# Needs ENERGY and ALPHA in settings.sh confirmed.
+
+source /eagle/APS_IRI/vnikitin/mouse2_hr/jobs/settings.sh      # sets BASE (VARIANT=fw2 -> mouse2_hr_VARIANT)
+if [ -n "$RUN_LEVELS" ]; then
+  case $RUN_LEVELS in
+    *-*) LEVELS=$(seq ${RUN_LEVELS%-*} ${RUN_LEVELS#*-} | tr '\n' ' ');;
+    *)   LEVELS=$(echo $RUN_LEVELS | tr '_,' '  ');;
+  esac
+fi
+LEVELS=$(echo $LEVELS | tr ' ' '\n' | sort -rn | tr '\n' ' ')       # stacking order top -> bottom: DESCENDING (see settings.sh)
+FIRST=$(echo $LEVELS | awk '{print $NF}'); LAST=$(echo $LEVELS | awk '{print $1}')       # lowest and highest level
+TILES_FROM=$BASE/tiles
+OUT=$BASE/rec_L${FIRST}_L${LAST}
+for L in $LEVELS; do for r in $RINGS; do
+  [ -f $TILES_FROM/L${L}_r$r.h5 ] || { echo "tile L${L}_r$r missing: run run_tiles.pbs first"; exit 1; }
+done; done
+echo "levels $LEVELS -> $OUT"
+source $CODE/levels_steps.sh

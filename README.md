@@ -1,7 +1,7 @@
 # mosaic_modeling
 
     pipeline/    19-BM mosaic reconstruction (Polaris): tiles -> gains + stitch + fold + Paganin -> FBP -> figures.
-                 Submit run_levels.pbs (settings at the top; steps in levels_steps.sh). The Polaris copy
+                 Submit datasets/marmoset_hr/run_levels.pbs (settings at the top; steps in levels_steps.sh). The Polaris copy
                  (/eagle/APS_IRI/vnikitin/marmoset_s4_alcf/code) is kept identical to this folder.
     modeling/    the simulation chain (step00..step8, processing/, iohdf5/, tests/; see modeling/README.md)
                  and the earlier stitch/Paganin/FBP tools for the tomo nodes (stitch_fold.py,

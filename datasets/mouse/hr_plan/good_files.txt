@@ -1,0 +1,4 @@
+1 L1 r3 /dry/run/mouse_brain_hr_mosaic_L01_r3_s1_0001.h5
+2 L1 r2 /dry/run/mouse_brain_hr_mosaic_L01_r2_s1_0001.h5
+3 L1 r1 /dry/run/mouse_brain_hr_mosaic_L01_r1_s1_0002.h5
+4 L2 r3 /dry/run/mouse_brain_hr_mosaic_L02_r3_s1_0001.h5

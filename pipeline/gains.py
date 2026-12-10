@@ -3,7 +3,7 @@
 Per angle and 16-row band, log ratios of band means smoothed over angles:
   rings   right(k) / left(k+1), chained from ring 1
   levels  bottom(upper) / top(lower), averaged over all rings, chained from the top
-  fold    mirror / direct half over ring 1's columns around the axis
+  fold    mirror / direct half over the axis tile's columns around the axis
 """
 import h5py
 import numpy as np
@@ -80,16 +80,20 @@ def compute(levels, files, center, match_overlap=501, match_level=501, match_fol
             gain[s] = gain[s] + lev[i][:, None]
         log(f"level {i}: tile gains (mean over angles and bands): " + ", ".join(
             f"{s} {np.exp(gain[s]).mean():.5f}" for s in lv))
-    # fold: theta / theta+180 over ring 1's columns around the axis
+    # fold: theta / theta+180 over the axis tile's columns around the axis
     i180 = int(np.argmin(np.abs(theta - (theta[0] + 180))))
     NH = min(i180, NT - i180)
     W, OV = int(attrs["W"]), int(attrs["overlap"])
+    k_ax = int(round((center - int(attrs["axis"])) / (W - OV)))      # tile holding the axis
+    if not (0 <= k_ax < len(levels[0])) or abs(center - k_ax * (W - OV) - int(attrs["axis"])) > 2:
+        raise SystemExit(f"--center {center}: no tile has its stats axis {attrs['axis']} there "
+                         f"(tile step {W - OV}, {len(levels[0])} tiles)")
     Wv = (len(levels[0]) - 1) * (W - OV) + W                  # stitched width, as stitch_fold
     left = int(center) < Wv // 2                             # axis in the left half
     fold = np.zeros((len(levels), NH, nb), np.float32)
     if match_fold:
         for i, lv in enumerate(levels):
-            lfb = lg(st[lv[0]][:, 2, :].T) + gain[lv[0]]         # (NT, nb), with ring 1's gains
+            lfb = lg(st[lv[k_ax]][:, 2, :].T) + gain[lv[k_ax]]   # (NT, nb), with the axis tile's gains
             th_a, th_b = lfb[:NH], lfb[i180:i180 + NH]           # theta, theta+180
             direct, mirror = (th_b, th_a) if left else (th_a, th_b)
             fold[i] = smooth(mirror - direct, match_fold, "nearest")

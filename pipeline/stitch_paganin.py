@@ -8,9 +8,11 @@
 Unit = (band of rows + Paganin halo, block of angles).  Output (NH, Z, Ns), rows padded
 to Ns (multiple of 64, attr width = N) for page-aligned O_DIRECT writes."""
 import argparse
+import errno
 import os
 import shutil
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -135,16 +137,39 @@ def main():
             with gio_h5.retry(h5py.File, fn, "r") as f:
                 d = f["exchange/data"]
                 th = f["exchange/theta"][:].astype(np.float64)
-                if d.chunks is not None:
-                    raise SystemExit(f"{fn}: chunked; tiles must be contiguous (frame by frame)")
-                info.append((d.shape, int(d.id.get_offset())))
+                if d.chunks is None:              # old tiles: frame by frame
+                    info.append((d.shape, int(d.id.get_offset())))
+                elif "block_base" in d.attrs:     # tiles in blocks
+                    info.append((d.shape, ("blocked", int(d.attrs["block_base"]), tuple(d.chunks))))
+                else:
+                    raise SystemExit(f"{fn}: chunked but not a blocked tile")
         import gains
         rws = sorted({r for _, r, _ in tiles})
         levels = [[s for s, r, c in sorted(tiles, key=lambda t: t[2]) if r == rr] for rr in rws]
-        g = gains.compute(levels, dict(zip(names, files)), a.center,
-                          a.match_overlap, a.match_level, a.match_fold, log=log)
-        meta = (info, th, g)
-    info, theta, gz = comm.bcast(meta, root=0)
+        # gains: computed once per run and kept next to the output (resubmits reuse them);
+        # the big arrays go to .npy files that every rank maps (no multi-GB broadcast)
+        gfn = a.out + ".gains"
+        key = str([levels, a.center, a.match_overlap, a.match_level, a.match_fold])
+        ok = False
+        if os.path.exists(gfn + ".npz"):
+            with np.load(gfn + ".npz") as z:
+                ok = str(z["key"]) == key
+        if ok:
+            log(f"gains from {gfn}.*")
+        else:
+            g = gains.compute(levels, dict(zip(names, files)), a.center,
+                              a.match_overlap, a.match_level, a.match_fold, log=log)
+            np.save(gfn + "_gain.npy", g["gain"])
+            np.save(gfn + "_fold.npy", g["fold"])
+            np.savez(gfn + ".npz", key=key, scans=g["scans"], band_rows=g["band_rows"])
+            del g
+        meta = (info, th, bool(np.any(np.load(gfn + "_fold.npy", mmap_mode="r"))))
+    info, theta, has_fold = comm.bcast(meta, root=0)
+    gfn = a.out + ".gains"
+    with np.load(gfn + ".npz") as z:
+        gz = {"scans": z["scans"], "band_rows": int(z["band_rows"]),
+              "gain": np.load(gfn + "_gain.npy", mmap_mode="r"),
+              "fold": np.load(gfn + "_fold.npy", mmap_mode="r")}
     NT, H, W = info[0][0]
     if any(sh != (NT, H, W) for sh, _ in info):
         raise SystemExit("tiles differ in shape")
@@ -192,7 +217,6 @@ def main():
     Mg = cp.asarray(M.astype(np.float32))
     lev_of = {r: i for i, r in enumerate(rows)}
     fold_lr = gz["fold"]                                       # (nlevels, NH, nbg)
-    has_fold = bool(np.any(fold_lr))
 
     # output, created by rank 0
     Ns = N + -N % 64                # stored row length: page-aligned 16-angle pieces
@@ -234,8 +258,8 @@ def main():
     if rank == 0:
         with gio_h5.retry(h5py.File, part, "r") as f:
             did = f["exchange/data"].id
-            ooff = {(tc, z): did.get_chunk_info_by_coord((tc, z, 0)).byte_offset
-                    for tc in range(0, NH, CT) for z in range(Z)}
+            ooff = {}                     # one pass over the chunk index
+            did.chunk_iter(lambda ci: ooff.__setitem__((ci.chunk_offset[0], ci.chunk_offset[1]), ci.byte_offset))
     ooff = comm.bcast(ooff, root=0)
 
     # each rank takes a contiguous range of angle blocks (in every band), so no two
@@ -243,8 +267,13 @@ def main():
     jb = list(range(0, NH, B))
     units = [(bi, j0) for bi in range(len(bands)) for j0 in jb]
     mark = lambda bi, j0: f"{done}/{bi:03d}_{j0:07d}"
-    lo, hi = len(jb) * rank // size, len(jb) * (rank + 1) // size
-    mine = [(bi, j0) for bi in range(len(bands)) for j0 in jb[lo:hi] if not os.path.exists(mark(bi, j0))]
+    # the units left (resume: some are done), in angle order, split evenly: each rank a
+    # contiguous range of angles, so no two nodes write into the same file stripe
+    if rank == 0:                     # one listing of the markers, not a lookup per unit
+        have = set(os.listdir(done))
+        todo = sorted((u for u in units if os.path.basename(mark(*u)) not in have), key=lambda u: (u[1], u[0]))
+    todo = comm.bcast(todo if rank == 0 else None, root=0)
+    mine = sorted(todo[len(todo) * rank // size:len(todo) * (rank + 1) // size])   # band by band
     log(f"{len(tiles)} tiles ({len(rows)} levels x {len(cols)} rings) {NT} angles, frame {H}x{W}; "
         f"stitched {Z} x {Wv}, fold N={N} ({'left' if left else 'right'} axis), {NH} angles out; "
         f"{len(bands)} band(s) of <= {a.band_rows} rows, halo {halo} (Paganin decay {decay:.0f} px); "
@@ -287,16 +316,79 @@ def main():
 
     fds = [os.open(fn, os.O_RDONLY) for fn in files]
     fdd = [open_direct(fn, os.O_RDONLY) for fn in files]
-    fo = os.open(part, os.O_WRONLY)
-    fod = open_direct(part, os.O_WRONLY)
+    fout = [os.open(part, os.O_WRONLY), open_direct(part, os.O_WRONLY)]     # buffered, O_DIRECT
+
+    # Eagle can drop a node for a while (I/O error, "transport endpoint shutdown"):
+    # wait, reopen the files (once for all threads) and try again
+    RETRY = {errno.EIO, errno.ESHUTDOWN, errno.ETIMEDOUT, errno.ENOTCONN, errno.EBADF}
+    lock, gen = threading.Lock(), [0]
+
+    def reopen(seen):
+        with lock:
+            if gen[0] == seen:
+                for k, fn in enumerate(files):
+                    fds[k], fdd[k] = os.open(fn, os.O_RDONLY), open_direct(fn, os.O_RDONLY)
+                fout[:] = [os.open(part, os.O_WRONLY), open_direct(part, os.O_WRONLY)]
+                gen[0] += 1
+
+    def retry(fn, *args, tries=20, wait=15):
+        for i in range(tries):
+            g = gen[0]
+            try:
+                return fn(*args)
+            except OSError as e:
+                if e.errno not in RETRY or i == tries - 1:
+                    raise
+                print(f"  [rank {rank}] {e}: retry {i + 1}/{tries - 1} in {wait} s", flush=True)
+                time.sleep(wait)
+                reopen(g)
     rpool = ThreadPoolExecutor(a.io_threads)
     wpool = ThreadPoolExecutor(a.io_threads)
     reader = ThreadPoolExecutor(1)
     writer = ThreadPoolExecutor(1)
 
+    def read_blocks(k, t0, t1, q0, q1):
+        """tile k in blocks: the blocks with angles t0..t1, rows q0..q1 (O_DIRECT, parallel)"""
+        _, base, (BA, nzc, _) = info[k][1]
+        NS = -(-H // nzc)
+        cb = BA * nzc * W * 4
+        s0, s1 = q0 // nzc, -(-q1 // nzc)
+        jobs, out = [], []
+        for j in range(t0 // BA, -(-t1 // BA)):
+            buf = aligned((s1 - s0) * cb)
+            out.append((j, buf))
+            for b in range(s0, s1, 16):
+                e = min(b + 16, s1)
+                jobs.append((buf[(b - s0) * cb:(e - s0) * cb], base + (j * NS + b) * cb))
+
+        def rd(job):
+            mv, pos = memoryview(job[0]), job[1]
+            n = os.preadv(fdd[k], [mv], pos)
+            if n < len(mv):
+                pread_full(fds[k], mv[max(n, 0):], pos + max(n, 0))
+        list(rpool.map(lambda jb: retry(rd, jb), jobs))
+        return ("blocked", t0, t1, q0, q1, s0, BA, nzc, out)
+
+    def to_gpu(x):
+        """read result -> (frames (n, rows * W) on the GPU, start per frame, length)"""
+        if not isinstance(x[0], str):
+            return cp.asarray(x[0]), x[1], x[2]
+        _, t0, t1, q0, q1, s0, BA, nzc, out = x
+        parts = []
+        for j, buf in out:
+            g_ = cp.asarray(buf.view(np.float32).reshape(-1, BA, nzc, W))
+            a0, a1 = max(t0, j * BA) - j * BA, min(t1, (j + 1) * BA) - j * BA
+            g_ = g_[:, a0:a1].transpose(1, 0, 2, 3).reshape(a1 - a0, -1, W)
+            parts.append(g_[:, q0 - s0 * nzc:q1 - s0 * nzc])
+            del g_
+        fr = cp.ascontiguousarray(cp.concatenate(parts)).reshape(t1 - t0, -1)
+        return fr, [0] * (t1 - t0), fr.shape[1]
+
     def read_range(k, t0, t1, q0, q1):
         """tile k, angles t0..t1, rows q0..q1: per frame one O_DIRECT read of the
         page-aligned range around it -> (frames (n, A/4) float32, start per frame, length)"""
+        if isinstance(info[k][1], tuple):
+            return read_blocks(k, t0, t1, q0, q1)
         L = (q1 - q0) * W * 4
         offs = [info[k][1] + ((t0 + i) * H + q0) * W * 4 for i in range(t1 - t0)]
         A = -(-(L + PAGE - 1) // PAGE) * PAGE
@@ -308,7 +400,7 @@ def main():
             n = os.preadv(fdd[k], [mv], offs[i] - sh)
             if n < sh + L:                       # short (end of file): finish buffered
                 pread_full(fds[k], mv[sh + max(n - sh, 0):sh + L], offs[i] + max(n - sh, 0))
-        list(rpool.map(rd, range(t1 - t0)))
+        list(rpool.map(lambda i: retry(rd, i), range(t1 - t0)))
         return buf.view(np.float32).reshape(t1 - t0, A // 4), [o % PAGE // 4 for o in offs], L // 4
 
     def read_unit(u):
@@ -357,11 +449,14 @@ def main():
             mv = memoryview(out[z - bd["b0"], :j1 - j0]).cast("B")
             pos = ooff[(tc, z)] + (j0 - tc) * row_b
             direct = pos % PAGE == 0 and nb % PAGE == 0 and out[z - bd["b0"]].ctypes.data % PAGE == 0
-            n_ = os.pwrite(fod if direct else fo, mv, pos)
+            n_ = os.pwrite(fout[1] if direct else fout[0], mv, pos)
             while n_ < nb:
-                n_ += os.pwrite(fo, mv[n_:], pos + n_)
-        list(wpool.map(wr, range(bd["b0"], bd["b1"])))
-        os.fsync(fo)
+                n_ += os.pwrite(fout[0], mv[n_:], pos + n_)
+
+        def all_rows():                # retried as a whole: a dropped node may lose buffered rows
+            list(wpool.map(wr, range(bd["b0"], bd["b1"])))
+            os.fsync(fout[0])
+        retry(all_rows)
         open(mark(bi, j0), "w").close()
         return time.time() - tw
 
@@ -382,8 +477,8 @@ def main():
             nr = bd["b1"] - bd["b0"]
             out = aligned(nr * B * row_b).view(np.float32).reshape(nr, B, Ns)
             out[:, :, N:] = 0
-            dg = {k: (cp.asarray(x[0]), x[1], x[2]) for k, x in rd.items()}
-            mg = {k: (cp.asarray(x[0]), x[1], x[2]) for k, x in rm.items()}
+            dg = {k: to_gpu(x) for k, x in rd.items()}
+            mg = {k: to_gpu(x) for k, x in rm.items()}
             del rd, rm
             c0, c1 = bd["b0"] - bd["r0"], bd["b1"] - bd["r0"]       # the band within its strip
             for jj in range(j1 - j0):
@@ -424,11 +519,12 @@ def main():
     finally:
         for ex in (reader, writer, rpool, wpool):
             ex.shutdown(wait=True)
-        for fd in fds + fdd + [fo, fod]:
+        for fd in fds + fdd + fout:
             os.close(fd)
     comm.Barrier()
     if rank == 0:
-        left_ = [u for u in units if not os.path.exists(mark(*u))]
+        have = set(os.listdir(done))
+        left_ = [u for u in units if os.path.basename(mark(*u)) not in have]
         if left_:
             raise SystemExit(f"INCOMPLETE: {len(left_)} of {len(units)} units missing")
         os.rename(part, a.out)

@@ -47,6 +47,14 @@ if [ -n "$RINGS_ARG" ]; then
 fi
 for f in $TILEF; do [ -f $f ] || { echo "tiles not finished ($f): resubmit"; exit 1; }; done
 [ -n "$TILES_ONLY" ] && { echo "tiles done $(date) (TILES_ONLY: stopping here)"; exit 0; }
+# 1b. geometry check on the tiles (about 1 min, login-node style, one process): measures ring shift, level overlap and rotation axis and
+# compares them with OVERLAP / VOVERLAP / AXIS; writes figures/geometry_check.png and WARN lines (GEOM_STRICT=1: stop on a warning)
+if [ ! -f $OUT/geometry_check.json ]; then
+  python check_geometry.py --tiles $OUT/tiles --levels $LEVELS --rings $RINGS --overlap $OVERLAP --voverlap $VOVERLAP --axis ${STATS_AXIS:-$AXIS} \
+    --out-png $OUT/figures/geometry_check.png --out-json $OUT/geometry_check.json > $OUT/logs/geometry.log 2>&1 || true
+  grep -a "^L[0-9]\|WARN\|geometry OK" $OUT/logs/geometry.log || true
+  [ -n "$GEOM_STRICT" ] && grep -q -a WARN $OUT/logs/geometry.log && { echo "geometry check: warnings, stopping (GEOM_STRICT)"; exit 1; }
+fi
 # 2. gains (from the band stats) + stitch + fold + paganin, by angles, in row bands -> paganin_sino.h5
 # ring r sits at column (r-1)*(W-OVERLAP); REVERSE_RINGS=1: ring 1 is the rightmost (the frames are flipped)
 NR=$(echo $RINGS | wc -w)

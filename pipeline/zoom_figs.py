@@ -44,6 +44,14 @@ def boxed(a, c):
         sp.set_linewidth(2)
 
 
+def colorbar(fig, v):
+    """vertical colorbar at the right edge for the fixed grey range v"""
+    sm = plt.cm.ScalarMappable(norm=plt.Normalize(*v), cmap="gray")
+    cb = fig.colorbar(sm, cax=fig.add_axes([0.962, 0.1, 0.01, 0.8]))
+    cb.ax.tick_params(labelsize=8)
+    cb.formatter.set_powerlimits((0, 0))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("rec")
@@ -51,6 +59,7 @@ def main():
     p.add_argument("out")
     p.add_argument("slice", type=int)
     p.add_argument("--px", type=float, default=0.4596e-3, help="pixel, mm")
+    p.add_argument("--vrange", type=float, nargs=2, default=None, help="fixed grey range + colorbar")
     a = p.parse_args()
     px = a.px
     s = h5py.File(a.rec, "r")["exchange/data"][a.slice].astype(np.float32)
@@ -66,11 +75,13 @@ def main():
     loc = np.sqrt(np.maximum(uniform_filter(ov ** 2, 5) - uniform_filter(ov, 5) ** 2, 0))
     tis = inner & (loc > np.percentile(loc[inner], 60))
     vo = np.percentile(ov[tis], [1, 99]) if tis.any() and np.ptp(ov[tis]) > 0 else v
+    if a.vrange:
+        v = vo = a.vrange
     W10, W50 = N // 10, N // 50
 
     fig = plt.figure(figsize=(13.333, 7.5))
-    top = fig.add_gridspec(1, 3, left=0.06, right=0.995, top=0.95, bottom=0.385, wspace=0.06)
-    bot = fig.add_gridspec(1, 5, left=0.06, right=0.995, top=0.33, bottom=0.01, wspace=0.04)
+    top = fig.add_gridspec(1, 3, left=0.06, right=0.95, top=0.95, bottom=0.385, wspace=0.06)
+    bot = fig.add_gridspec(1, 5, left=0.06, right=0.95, top=0.33, bottom=0.01, wspace=0.04)
     ax0 = fig.add_subplot(top[0, 0])
     ax0.imshow(ov, cmap="gray", vmin=vo[0], vmax=vo[1], extent=(0, N, N, 0))
     ax0.set_title(f"{a.label}: {N:,} x {N:,} px ({px * 1e3:.4g} um)", fontsize=11)
@@ -108,7 +119,9 @@ def main():
         scalebar(ax, x0, x0 + W10, y0, y0 + W10, 0.5, "0.5 mm", 10, px)
         ax.set_title(f"{nm}: 10x ({W10 * px:.2f} mm)", fontsize=11, color=c, pad=2)
         boxed(ax, c)
-    plt.savefig(a.out, dpi=200)
+    if a.vrange:
+        colorbar(fig, a.vrange)
+    plt.savefig(a.out, dpi=400)
     print("saved", a.out, flush=True)
 
 
