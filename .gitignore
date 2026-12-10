@@ -1,3 +1,12 @@
 __pycache__
 .loglogin
 *.png
+*.log
+*.out
+paper_gdj
+run_L*.sh
+test_s4*
+*.jpg
+*log*
+*.npy
+*.h5

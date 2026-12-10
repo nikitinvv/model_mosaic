@@ -1,0 +1,34 @@
+#!/bin/bash
+#PBS -A 17445
+#PBS -q demand
+#PBS -l select=56:system=polaris
+#PBS -l walltime=01:00:00
+#PBS -l filesystems=home:eagle
+#PBS -l place=scatter
+#PBS -N s4L7L8
+#PBS -j oe
+#
+# marmoset s4, levels x rings -> one volume (steps: levels_steps.sh).
+# Submit: qsub run_levels.pbs; resubmit until logs/job.out says "done".
+
+LEVELS="7 8"              # top to bottom
+RINGS="1 2 3 4 5 6 7"
+ANGLE_STEP=1              # 1 = all angles
+AXIS=439                  # rotation axis (tomocupy convention)
+OVERLAP=511               # px between rings
+VOVERLAP=273              # px between levels
+H=2368; W=4432            # frame rows, columns
+PIXEL=0.4596e-6           # m
+ENERGY=50                 # keV
+DISTANCE=0.42             # m
+ALPHA=1e-4                # Paganin
+TILE_NZ=16                # rows per tile slab
+TILE_RPR=0                # ranks per ring for tiles (0 = ranks / rings)
+MATCH_FOLD=51             # angles to smooth the theta / theta+180 match over (0 = off)
+BAND_ROWS=2048            # stitched rows per band
+SP_BLOCK=16               # output angles per stitch unit (16: page-aligned O_DIRECT writes)
+RAW=/eagle/APS_IRI/imaging/19BM/2026-11/2026-11-Nikitin-1026094/data
+OUT=/eagle/APS_IRI/imaging/19BM/2026-11/2026-11-Nikitin-1026094/analysis/L7L8_all
+CODE=/eagle/APS_IRI/vnikitin/marmoset_s4_alcf/code
+
+source $CODE/levels_steps.sh
