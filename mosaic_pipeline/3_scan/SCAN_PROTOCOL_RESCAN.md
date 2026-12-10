@@ -1,4 +1,4 @@
-# Mouse brain, high-resolution mosaic rescan (longer propagation distance), sample `mouse_brain2_hr`
+# High-resolution mosaic rescan (example: mouse brain) (longer propagation distance), sample `mouse_brain2_hr`
 
 Same positions as the first scan (`mouse_brain_hr_mosaic`): X = 0.753 / 2.494 / 4.236 mm (rings 1/2/3), Y = -9.500 ... 4.454 mm in 0.930 mm steps (16 levels). Detector distance: set it before the run (not part of this plan).
 
@@ -14,10 +14,10 @@ Same positions as the first scan (`mouse_brain_hr_mosaic`): X = 0.753 / 2.494 / 
 
 ## How to run (beamline computer, in this folder)
 ```
-python mosaic_scan_mouse2.py plan_rescan.csv --dry-run 1 6     # print the caputs of the first tiles, move nothing
-python mosaic_scan_mouse2.py plan_rescan.csv                  # the whole plan
-python mosaic_scan_mouse2.py plan_rescan.csv --at 5 2         # resume at level 5 ring 2 (segment 1)
-python mosaic_scan_mouse2.py plan_rescan.csv --at 5 2 3       # resume at level 5 ring 2 segment 3
+python mosaic_scan.py plan_rescan.csv --dry-run 1 6     # print the caputs of the first tiles, move nothing
+python mosaic_scan.py plan_rescan.csv                  # the whole plan
+python mosaic_scan.py plan_rescan.csv --at 5 2         # resume at level 5 ring 2 (segment 1)
+python mosaic_scan.py plan_rescan.csv --at 5 2 3       # resume at level 5 ring 2 segment 3
 ```
 If this computer cannot read the data folder, run the check elsewhere:
 `--check-cmd "ssh tomo4 /home/beams2/VNIKITIN/miniforge3/envs/holotomocupy/bin/python /home/beams2/VNIKITIN/mosaic_modeling/datasets/mouse/hr_plan/check_beam.py"`.
@@ -32,7 +32,7 @@ If this computer cannot read the data folder, run the check elsewhere:
 | plan_rescan_25600.csv | 25,600 | 320 counts | 3200 | 958,269 | 8.7 h / 9.3 h |
 | plan_rescan_32000.csv | 32,000 | 256 counts | 2560 | 1,197,816 | 10.7 h / 11.3 h |
 
-e.g. `python mosaic_scan_mouse2.py plan_rescan_32000.csv --dry-run 1 6`.  180 deg is hit exactly and the sparse angles are a subset
+e.g. `python mosaic_scan.py plan_rescan_32000.csv --dry-run 1 6`.  180 deg is hit exactly and the sparse angles are a subset
 of the dense grid in all three plans.  Use ONE plan for the whole scan.  The tile table below is for the 20,480 plan (the windows are the same in the others).
 
 ## Tiles

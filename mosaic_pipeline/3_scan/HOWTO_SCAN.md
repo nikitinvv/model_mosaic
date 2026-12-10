@@ -1,4 +1,4 @@
-# How to run the high-res scan at 19-BM (TomoScan + `mosaic_scan_mouse2.py`)
+# How to run the high-res scan at 19-BM (TomoScan + `mosaic_scan.py`)
 
 The script does not replace TomoScan: it sets the TomoScan PVs for each segment and presses StartScan, then checks the file.
 Everything not listed under "set by the script" must be right in the TomoScan GUI **before** you start.
@@ -21,9 +21,9 @@ Everything not listed under "set by the script" must be right in the TomoScan GU
 
 ## 2. Dry run, then go (on the beamline computer, in the folder with the plan)
 ```
-cd <scan folder>                      # contains mosaic_scan_mouse2.py, check_beam.py, the plan
-python mosaic_scan_mouse2.py plan_rescan_32000.csv --dry-run 1 6    # prints the caputs of tiles 1..6; check positions, angles, flats/darks
-python mosaic_scan_mouse2.py plan_rescan_32000.csv                  # the real run (leave it running; each segment is checked)
+cd <scan folder>                      # contains mosaic_scan.py, check_beam.py, the plan
+python mosaic_scan.py plan_rescan_32000.csv --dry-run 1 6    # prints the caputs of tiles 1..6; check positions, angles, flats/darks
+python mosaic_scan.py plan_rescan_32000.csv                  # the real run (leave it running; each segment is checked)
 ```
 - If the beamline computer cannot read the data folder, add `--check-cmd "ssh HOST /path/to/python /path/to/check_beam.py"` (and `--path-map` if the mount point differs).
 - Stop: Ctrl-C **between** segments (during a segment wait for it to finish, or stop TomoScan in the GUI and redo the segment).

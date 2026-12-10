@@ -1,15 +1,15 @@
-# Whole-brain mosaic tomography at 19-BM: from a low-res scan to a reconstruction
+# Mosaic tomography at 19-BM: from a low-res scan to a reconstruction (any sample larger than the field of view)
 
-End-to-end recipe used for the mouse brain (`mouse_brain_hr_mosaic`, then the rescan `mouse_brain2_hr`).
+End-to-end recipe for any sample that does not fit in the detector field of view (brain, rock core, ...). The numbers and file names below are from our worked example: a whole mouse brain (`mouse_brain_hr_mosaic`, then a rescan at a longer distance `mouse_brain2_hr`).
 Orca camera, ~0.46 um pixel, 4432 x 2368 frames, 70 keV. The sample is larger than the field of view, so it is scanned as a mosaic:
-**rings** (sample X, off-axis 360-degree scans, 3 per level) x **levels** (sample Y, 16 of them). Total volume about 22800 x 22800 x 32700 voxels (~48-68 TB float32).
+**rings** (sample X, off-axis 360-degree scans, 3 per level) x **levels** (sample Y, 16 of them). Example volume about 22800 x 22800 x 32700 voxels (~48-68 TB float32).
 
 ```
-1 low-res scan -> 2 choose dense / sparse angles -> 3 high-res scan -> 4 measure geometry -> 5 tiles + stitch + Paganin + FBP (Polaris) -> 6 crop / bin
+1 low-res scan -> 2 choose dense / sparse angles (optional: skip it for a plain dense scan) -> 3 high-res scan -> 4 measure geometry -> 5 tiles + stitch + Paganin + FBP (Polaris) -> 6 crop / bin
 ```
 
 Folders: `monitor` (progress figures, see below), `1_lowres_plan`, `2_sparse_angles`, `3_scan`, `4_geometry`, `5_processing` (+ `code/`, a snapshot of the reconstruction code), `6_after`.
-Paths in the scripts (`/eagle/APS_IRI/...`, `/gdata/...`, user names) are examples from our runs: change them to yours (grep for `vnikitin`, `mouse_`).
+Paths in the scripts (`/eagle/APS_IRI/...`, `/gdata/...`, user names) are examples from our runs: change them to yours (grep for `vnikitin`, `mouse_`); the sample name is the `--base` option of the scan script and `tile_name()` in `settings.sh`.
 
 ## Watching it run: figures at every stage
 | stage | what to look at |
@@ -45,15 +45,15 @@ angles are filled by linear interpolation when the tile is built.
 
 ## 3. High-res scan (`3_scan`, on the beamline computer)
 **Full step-by-step instructions: `3_scan/HOWTO_SCAN.md`** (TomoScan GUI checklist, what the script sets, dry run, resume, monitoring). Short version:
-`mosaic_scan_mouse2.py PLAN.csv` drives TomoScan (PVs `19bm:TomoScan:*`) segment by segment: outer ring first, flats only at segment 1 of a tile,
+`mosaic_scan.py PLAN.csv` drives TomoScan (PVs `19bm:TomoScan:*`) segment by segment: outer ring first, flats only at segment 1 of a tile,
 darks only in the first plan row, `ReturnRotation` only after the tile's last segment, one file per segment
 (`data/<name>_L<LL>_r<r>_s<seg>_<id>.h5`). After EVERY segment `check_beam.py` looks for beam loss **and** compares the frame count with the plan;
 a bad segment is scanned again (up to 3 times).
 ```
-python mosaic_scan_mouse2.py plan_rescan_32000.csv --dry-run 1 6          # print the caputs, move nothing
-python mosaic_scan_mouse2.py plan_rescan_32000.csv                        # whole plan  (--exposure 0.03 default)
-python mosaic_scan_mouse2.py plan_rescan_32000.csv --at 5 2 3             # resume at level 5, ring 2, segment 3
-python mosaic_scan_mouse2.py plan_rescan_32000.csv --at 2 3 1 --only      # redo one segment
+python mosaic_scan.py plan_rescan_32000.csv --dry-run 1 6          # print the caputs, move nothing
+python mosaic_scan.py plan_rescan_32000.csv                        # whole plan  (--exposure 0.03 default)
+python mosaic_scan.py plan_rescan_32000.csv --at 5 2 3             # resume at level 5, ring 2, segment 3
+python mosaic_scan.py plan_rescan_32000.csv --at 2 3 1 --only      # redo one segment
 ```
 If the computer cannot read the data folder: `--check-cmd "ssh HOST /path/to/python /path/to/check_beam.py"`.
 Logs: `scan_log.csv`, `beam_check.csv`, `good_files.txt`, `progress.json`. A repeated segment overwrites `_001` or becomes `_002`; the processing uses the newest file.

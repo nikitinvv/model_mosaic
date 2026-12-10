@@ -1,5 +1,5 @@
 """Figure to watch the high-res scan: tile status grid, beam signal per segment, progress / ETA.
-   python monitor_scan.py PLAN.csv SCAN_DIR OUT.png      SCAN_DIR = folder with scan_log.csv, beam_check.csv (written by mosaic_scan_mouse2.py)
+   python monitor_scan.py PLAN.csv SCAN_DIR OUT.png      SCAN_DIR = folder with scan_log.csv, beam_check.csv (written by mosaic_scan.py)
 Green = accepted, orange = accepted after a repeat, red = last attempt failed, grey = not scanned yet; a tile is green when ALL its segments are."""
 import sys, csv, os, datetime as dt, numpy as np, matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 plan, d, out = sys.argv[1:4]

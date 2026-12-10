@@ -17,14 +17,14 @@ The rotation step is step_count * 360 / cpr (integer encoder counts, 8192000 per
 4000-count grid, so 180 deg is always hit.
 
 Usage (on the beamline computer, in this folder):
-    python mosaic_scan_mouse2.py plan_rescan.csv --dry-run          # print the caputs, move nothing
-    python mosaic_scan_mouse2.py plan_rescan.csv                    # whole plan
-    python mosaic_scan_mouse2.py plan_rescan.csv 7 20               # scan numbers (tiles) 7..20
-    python mosaic_scan_mouse2.py plan_rescan.csv --at 5 2           # start at level 5 ring 2 (segment 1), continue
-    python mosaic_scan_mouse2.py plan_rescan.csv --at 5 2 3         # start at level 5 ring 2 segment 3, continue
-    python mosaic_scan_mouse2.py plan_rescan.csv --at 5 2 --only    # only that tile (all its segments)
-    python mosaic_scan_mouse2.py plan_rescan.csv --at 5 2 3 --only  # only that segment
-    python mosaic_scan_mouse2.py plan_rescan.csv --simulate-beamloss 3 --dry-run   # test the repeat logic (row 3)
+    python mosaic_scan.py plan_rescan.csv --dry-run          # print the caputs, move nothing
+    python mosaic_scan.py plan_rescan.csv                    # whole plan
+    python mosaic_scan.py plan_rescan.csv 7 20               # scan numbers (tiles) 7..20
+    python mosaic_scan.py plan_rescan.csv --at 5 2           # start at level 5 ring 2 (segment 1), continue
+    python mosaic_scan.py plan_rescan.csv --at 5 2 3         # start at level 5 ring 2 segment 3, continue
+    python mosaic_scan.py plan_rescan.csv --at 5 2 --only    # only that tile (all its segments)
+    python mosaic_scan.py plan_rescan.csv --at 5 2 3 --only  # only that segment
+    python mosaic_scan.py plan_rescan.csv --simulate-beamloss 3 --dry-run   # test the repeat logic (row 3)
 
 Options:
     --exposure S         frame exposure, s (default 0.03)
